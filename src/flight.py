@@ -253,7 +253,7 @@ def stabilize(core, motors, telemetry, imu, cfg, duration_ms=None):
         grv_lag_ms  = imu.bno_start_diff(grv.host_ts_ms) - grv.sensor_ts_ms
         gyro_lag_ms = imu.bno_start_diff(g.host_ts_ms)   - g.sensor_ts_ms
 
-        m1, m2, m3, m4 = core.step(iqr, iqi, iqj, iqk, gx, ms_to_s(dt_ms))
+        m1, m2, m3, m4 = core.step(iqr, iqi, iqj, iqk, gx, ms_to_s(dt_ms), grv_lag_ms)
         motors.setAllThrottles([m1, m2, m3, m4])
 
         enc_angle = enc_sign * to_degrees(encoder.read_raw_angle(), axis_center)

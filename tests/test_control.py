@@ -18,9 +18,12 @@ def _q_from_phi(phi_deg):
     return cos(half), sin(half), 0.0, 0.0
 
 
-def _step_n(core, n, iqr, iqi, iqj, iqk, raw_gx, dt):
+DEFAULT_GRV_LAG_MS = 5.7  # arbitrary fixed stand-in; irrelevant to tests that don't check ang_err precision
+
+
+def _step_n(core, n, iqr, iqi, iqj, iqk, raw_gx, dt, grv_lag_ms=DEFAULT_GRV_LAG_MS):
     for _ in range(n):
-        core.step(iqr, iqi, iqj, iqk, raw_gx, dt)
+        core.step(iqr, iqi, iqj, iqk, raw_gx, dt, grv_lag_ms)
 
 
 # ---------------------------------------------------------------------------
@@ -46,7 +49,7 @@ def test_outer_tick_fires_every_n_cycles(cfg):
 
     outer_count = 0
     for _ in range(outer_n * 3):
-        core.step(iqr, iqi, iqj, iqk, raw_gx, dt)
+        core.step(iqr, iqi, iqj, iqk, raw_gx, dt, DEFAULT_GRV_LAG_MS)
         if core.last_is_outer:
             outer_count += 1
 
@@ -64,7 +67,7 @@ def test_rate_setpoint_zoh_between_outer_ticks(cfg):
     _step_n(core, outer_n, iqr, iqi, iqj, iqk, raw_gx, dt)  # trigger first outer tick
     rate_sp_after_outer = core.last_rate_setpoint
 
-    core.step(iqr, iqi, iqj, iqk, raw_gx, dt)  # one inner tick
+    core.step(iqr, iqi, iqj, iqk, raw_gx, dt, DEFAULT_GRV_LAG_MS)  # one inner tick
     assert not core.last_is_outer
     assert core.last_rate_setpoint == rate_sp_after_outer
 
@@ -80,7 +83,7 @@ def test_gyro_sign_contract(cfg):
     phi_dot_pos = 20.0  # deg/s, M1 end going lower (positive in encoder convention)
     raw_gx = radians(phi_dot_pos)
     iqr, iqi, iqj, iqk = _q_from_phi(30.0)
-    core.step(iqr, iqi, iqj, iqk, raw_gx, dt)
+    core.step(iqr, iqi, iqj, iqk, raw_gx, dt, DEFAULT_GRV_LAG_MS)
     assert core.last_gyro_x < 0
 
 
@@ -106,13 +109,18 @@ def test_feedforward_direction(cfg):
     gyro rate: phi_predicted = phi_grv + phi_dot * lead = phi_grv - gyro_x * lead.
     That requires ff_sign=-1 in the formula (imu_roll + ff_sign * gyro_x * lead).
     ff_sign=+1 retrodicates instead — making the estimate worse than raw GRV.
+
+    Total lead = measured grv_lag_ms (per-cycle, from the BNO08x SH-2 report delay
+    field) + cfg actuator_lag_ms (fixed, ESC/motor response). Both contribute.
     """
     phi = 30.0        # current lever angle (deg, truth)
     phi_dot = -20.0   # deg/s, lever falling
-    grv_lag_s = 0.012  # GRV is 12ms stale (= configured lead_ms)
+    grv_lag_ms = 5.7  # measured per-cycle GRV staleness
+    actuator_lag_ms = cfg["vehicle"]["feedforward"]["actuator_lag_ms"]
+    total_lead_s = (grv_lag_ms + actuator_lag_ms) / 1000.0
 
-    # GRV reports the angle from 12ms ago (lever was higher since it's falling)
-    phi_grv = phi - phi_dot * grv_lag_s  # = 30.24
+    # GRV reports the angle from total_lead_s ago (lever was higher since it's falling)
+    phi_grv = phi - phi_dot * total_lead_s
 
     iqr, iqi, iqj, iqk = _q_from_phi(phi_grv)
     raw_gx = radians(phi_dot)  # core applies -imu_sign internally -> gyro_x = -phi_dot = +20
@@ -124,14 +132,14 @@ def test_feedforward_direction(cfg):
     cfg["vehicle"]["signs"]["ff_sign"] = 1
     core_wrong   = ControlCore(cfg)                     # ff_sign=+1 retrodicates
 
-    _step_n(core_default, outer_n, iqr, iqi, iqj, iqk, raw_gx, dt)
-    _step_n(core_wrong,   outer_n, iqr, iqi, iqj, iqk, raw_gx, dt)
+    _step_n(core_default, outer_n, iqr, iqi, iqj, iqk, raw_gx, dt, grv_lag_ms)
+    _step_n(core_wrong,   outer_n, iqr, iqi, iqj, iqk, raw_gx, dt, grv_lag_ms)
 
     assert core_default.last_is_outer and core_wrong.last_is_outer
 
     # setpoint=0, so ang_err == feedforward estimate
-    estimate_default = core_default.last_ang_err  # with ff_sign=-1: 30.24 - 20*0.012 = 30.00
-    estimate_wrong   = core_wrong.last_ang_err    # with ff_sign=+1: 30.24 + 20*0.012 = 30.48
+    estimate_default = core_default.last_ang_err  # with ff_sign=-1: phi_grv - 20*total_lead_s = 30.00
+    estimate_wrong   = core_wrong.last_ang_err    # with ff_sign=+1: phi_grv + 20*total_lead_s = 30.48
 
     # Default (ff_sign=-1): estimate is closer to truth than raw GRV
     assert abs(estimate_default - phi) < abs(phi_grv - phi), (

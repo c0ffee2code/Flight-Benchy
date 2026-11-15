@@ -57,13 +57,13 @@ class SignsConfig:
 
 @dataclass
 class Configuration:
-    setpoint_roll_deg:   float
-    start_angle_deg:     float
-    loops:               LoopsConfig
-    motor:               MotorConfig
-    telemetry:           TelemetryConfig
-    feedforward_lead_ms: float | None
-    signs:               SignsConfig
+    setpoint_roll_deg:           float
+    start_angle_deg:             float
+    loops:                       LoopsConfig
+    motor:                       MotorConfig
+    telemetry:                   TelemetryConfig
+    feedforward_actuator_lag_ms: float | None
+    signs:                       SignsConfig
 
 
 def _req(obj, *path):
@@ -123,7 +123,7 @@ def load_configuration(run_dir) -> Configuration:
         telemetry=TelemetryConfig(
             sample_every=int(_req(telemetry, "sample_every")),
         ),
-        feedforward_lead_ms=float(ff["lead_ms"]) if "lead_ms" in ff else None,
+        feedforward_actuator_lag_ms=float(ff["actuator_lag_ms"]) if "actuator_lag_ms" in ff else None,
         signs=SignsConfig(
             gyro_sign =int(_req(signs_raw, "gyro_sign")),
             ff_sign   =int(_req(signs_raw, "ff_sign")),

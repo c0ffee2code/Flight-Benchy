@@ -114,7 +114,8 @@ def build_report(run_folder_str):
     settling  = kpis.get("settling_time_s")
     hold_dur  = kpis.get("hold_duration_s")
     hold_mae  = kpis.get("hold_mae_deg")
-    ff_lead   = _fmt(config.feedforward_lead_ms, ".0f") if config.feedforward_lead_ms is not None else "-"
+    ff_actuator_lag = (_fmt(config.feedforward_actuator_lag_ms, ".1f")
+                       if config.feedforward_actuator_lag_ms is not None else "-")
 
     return Template(_TEMPLATE.read_text(encoding="utf-8")).substitute(
         flight_id      = gate["flight_id"],
@@ -129,7 +130,7 @@ def build_report(run_folder_str):
                           f"kd={config.loops.rate.pid.kd}, iterm_limit={config.loops.rate.pid.iterm_limit}"),
         motor_row      = (f"base={config.motor.base_throttle}, "
                           f"min={config.motor.throttle_min}, max={config.motor.throttle_max}"),
-        ff_lead_ms     = ff_lead,
+        ff_actuator_lag_ms = ff_actuator_lag,
         angle_report   = f"{config.loops.angle.imu_report} @ {config.loops.angle.frequency_hz} Hz",
         rate_report    = f"{config.loops.rate.imu_report} @ {config.loops.rate.frequency_hz} Hz",
 

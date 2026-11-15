@@ -73,10 +73,12 @@ class FlightData:
     enc_roll     : Encoder roll angle, degrees (+ve = M1 end lower). Shape (n,).
     imu_roll     : IMU roll angle, degrees (same sign convention). Shape (n,).
     imu_grv_acc  : GRV accuracy (IMU_GRV_ACC), 0=unreliable..3=high. Shape (n,).
-    grv_lag_ms   : GRV I2C transport lag (GRV_LAG_MS), milliseconds. Shape (n,).
+    grv_lag_ms   : GRV sample-to-host lag (GRV_LAG_MS, BNO08x SH-2 report delay field,
+                   datasheet S1.3.5.3 "Timestamping"), milliseconds. Shape (n,).
     gyro_x       : Calibrated gyroscope rate, degrees/s. Shape (n,).
     imu_gyro_acc : Gyro accuracy (IMU_GYRO_ACC), 0=unreliable..3=high. Shape (n,).
-    gyro_lag_ms  : Gyro I2C transport lag (GYRO_LAG_MS), milliseconds. Shape (n,).
+    gyro_lag_ms  : Gyro sample-to-host lag (GYRO_LAG_MS), same source as grv_lag_ms,
+                   milliseconds. Shape (n,).
     ang_err      : Outer PID angle error (ANG_ERR), degrees. Shape (n,).
     ang_p        : Outer PID P-term (ANG_P), degrees/s. Shape (n,).
     ang_i        : Outer PID I-term (ANG_I), degrees/s. Shape (n,).

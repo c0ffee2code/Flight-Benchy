@@ -291,13 +291,19 @@ def _check_start_angle(fd, start_angle_deg):
     return _pass("start-angle-sign", round(first, 2), threshold)
 
 
-def _check_feedforward_direction(fd, lead_ms, ff_sign):
-    """Feedforward direction (WARN only). Reports all three RMS variants."""
+def _check_feedforward_direction(fd, actuator_lag_ms, ff_sign):
+    """Feedforward direction (WARN only). Reports all three RMS variants.
+
+    Reconstructs the per-cycle lead from measured fd.grv_lag_ms (sensor-side
+    sample-to-host latency, per BNO08x datasheet S1.3.5.3 "Timestamping") plus
+    the fixed actuator_lag_ms config constant (ESC/motor response, not
+    observable from the IMU's own timestamp).
+    """
     threshold = "code sign RMS <= no-FF RMS (WARN)"
-    if lead_ms is None or lead_ms <= 0:
+    if actuator_lag_ms is None:
         return _skip("feedforward-direction", threshold,
-                     "feedforward_lead_ms not set or zero.")
-    lead_s        = lead_ms / 1000.0
+                     "feedforward_actuator_lag_ms not set.")
+    lead_s        = fd.grv_lag_ms / 1000.0 + actuator_lag_ms / 1000.0
     ff_s          = int(ff_sign)
     rms_no_ff     = _rms(fd.imu_roll - fd.enc_roll)
     rms_code_sign = _rms(fd.imu_roll + ff_s    * fd.gyro_x * lead_s - fd.enc_roll)
@@ -363,7 +369,7 @@ def main():
             cfg.loops.rate.pid.output_limit),
         _check_imu_enc_hold_bias(fd, hold_window),
         _check_start_angle(fd, cfg.start_angle_deg),
-        _check_feedforward_direction(fd, cfg.feedforward_lead_ms, cfg.signs.ff_sign),
+        _check_feedforward_direction(fd, cfg.feedforward_actuator_lag_ms, cfg.signs.ff_sign),
         _check_mixer_output_sign(fd),
     ]
 

@@ -38,7 +38,7 @@
       "throttle_max": 900
     },
     "feedforward": {
-      "lead_ms": 12
+      "actuator_lag_ms": 6.3
     },
     "signs": {
       "gyro_sign":  -1,

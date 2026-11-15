@@ -17,7 +17,7 @@
 | angle_pid | $angle_pid_row |
 | rate_pid | $rate_pid_row |
 | motor | $motor_row |
-| feedforward_lead_ms | $ff_lead_ms |
+| feedforward_actuator_lag_ms | $ff_actuator_lag_ms |
 | angle_report | $angle_report |
 | rate_report | $rate_report |
 

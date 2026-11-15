@@ -25,6 +25,12 @@ TOLERANCE = 10.0   # deg — matches specification.json tolerance_deg
 BAND_WINDOW  = 1000   # tail window examined for convergence
 BAND_FRACTION = 0.70  # fraction of tail window that must be in band
 
+# Sensor model here is instantaneous (no simulated transport lag), so this is a fixed
+# stand-in for the measured per-cycle GRV lag, not a property of the sim. Combined with
+# cfg's actuator_lag_ms=6.3 it reproduces the total_lead=12ms the zeta/omega_n analysis
+# above assumes.
+GRV_LAG_MS = 5.7
+
 
 def _simulate(core, start_angle=51.0):
     """Run closed-loop simulation. Returns list of phi values (length N_STEPS)."""
@@ -34,7 +40,7 @@ def _simulate(core, start_angle=51.0):
         half = radians(phi) / 2.0
         iqr, iqi = cos(half), sin(half)
         raw_gx = radians(phi_dot)
-        m1, m2, _, _ = core.step(iqr, iqi, 0.0, 0.0, raw_gx, DT_S)
+        m1, m2, _, _ = core.step(iqr, iqi, 0.0, 0.0, raw_gx, DT_S, GRV_LAG_MS)
         # Use actual motor differential, not raw PID output. This is what the plant sees:
         # mixer_sign mutations flip (m2-m1), correctly producing positive feedback in sim.
         phi_ddot = -PLANT_C * (m2 - m1) / 2

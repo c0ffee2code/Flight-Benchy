@@ -42,10 +42,10 @@ class ControlCore:
         orient    = cfg["bench"]["sensor_orientation"]
         signs     = vehicle["signs"]
 
-        self._outer_ticks   = rate_hz // angle_hz
-        self.outer_period_s = self._outer_ticks / rate_hz  # float division
-        self._lead_s        = ff_cfg["lead_ms"] / 1000.0
-        self._setpoint      = cfg["session"]["setpoint"]["roll_deg"]
+        self._outer_ticks    = rate_hz // angle_hz
+        self.outer_period_s  = self._outer_ticks / rate_hz  # float division
+        self._actuator_lag_s = ff_cfg["actuator_lag_ms"] / 1000.0
+        self._setpoint       = cfg["session"]["setpoint"]["roll_deg"]
         self._imu_sign      = -1 if orient["imu_invert"] else 1
 
         self._gyro_sign  = int(signs["gyro_sign"])
@@ -92,12 +92,16 @@ class ControlCore:
         self.last_output        = 0.0
         self.last_is_outer      = False
 
-    def step(self, iqr, iqi, iqj, iqk, raw_gx_rad, dt_s):
+    def step(self, iqr, iqi, iqj, iqk, raw_gx_rad, dt_s, grv_lag_ms):
         """One control cycle. Returns (m1, m2, m3, m4) throttle commands.
 
         raw_gx_rad : gyroscope x reading from the IMU driver, in rad/s
         iqr/iqi/iqj/iqk : game rotation vector quaternion components
         dt_s : elapsed seconds since last call
+        grv_lag_ms : measured per-cycle GRV report lag (BNO08x SH-2 sensor report
+            delay field, datasheet S1.3.5.3 "Timestamping" — sample-to-host latency).
+            Combined with the fixed actuator_lag_s (ESC/motor response, not
+            observable from the IMU) to extrapolate the current angle.
 
         All last_* attributes are updated before returning.
         """
@@ -108,7 +112,8 @@ class ControlCore:
         if is_outer:
             self._outer_counter = 0
             imu_roll = self._imu_sign * degrees(2.0 * atan2(iqi, iqr))
-            feedforward_roll = (imu_roll + self._ff_sign * gyro_x * self._lead_s) - self._setpoint
+            lead_s = grv_lag_ms / 1000.0 + self._actuator_lag_s
+            feedforward_roll = (imu_roll + self._ff_sign * gyro_x * lead_s) - self._setpoint
             ang_err = self._err_sign * feedforward_roll
             self.last_ang_err = ang_err
             self._rate_setpoint = self.angle_pid.compute(ang_err, self.outer_period_s)
