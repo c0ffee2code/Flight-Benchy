@@ -95,6 +95,9 @@ class FlightData:
     m4           : Motor 4 throttle command (M4, co-located with M2), throttle units. Shape (n,).
     dt_ms        : Inner cycle period of the logged row (DT_MS), milliseconds. Shape (n,).
     max_dt_ms    : Worst cycle period across sample_every window (MAX_DT_MS), ms. Shape (n,).
+    erpm         : Per-motor eRPM from the bidirectional DShot replies (ERPM_M1..ERPM_M4), as a
+                   (4, n) array: NaN where no valid reply was decoded, 0 for AM32's "not running".
+                   None for runs logged before bidirectional DShot.
     """
     t_ms:         np.ndarray
     enc_roll:     np.ndarray
@@ -120,6 +123,7 @@ class FlightData:
     m4:        np.ndarray
     dt_ms:     np.ndarray
     max_dt_ms: np.ndarray
+    erpm:      np.ndarray | None = None
 
 
 def load_raw_rows(csv_path: Path) -> list:
@@ -149,6 +153,13 @@ def load_flight(csv_path: Path) -> FlightData:
     def col(name: str) -> np.ndarray:
         return np.array([float(r[name]) for r in rows])
 
+    def optional_col(name: str) -> np.ndarray:
+        return np.array([float(r[name]) if r[name] != "" else np.nan for r in rows])
+
+    erpm_names = [f"ERPM_M{i}" for i in range(1, 5)]
+    erpm = (np.vstack([optional_col(n) for n in erpm_names])
+            if all(n in rows[0] for n in erpm_names) else None)
+
     return FlightData(
         t_ms=col("T_MS"),
         enc_roll=col("ENC_ROLL"),
@@ -174,6 +185,7 @@ def load_flight(csv_path: Path) -> FlightData:
         m4=col("M4"),
         dt_ms=col("DT_MS"),
         max_dt_ms=col("MAX_DT_MS"),
+        erpm=erpm,
     )
 
 

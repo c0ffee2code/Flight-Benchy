@@ -239,6 +239,7 @@ def stabilize(core, group, runner, telemetry, imu, cfg, duration_ms=None):
     last_gc_ms    = run_start_ms
     last_gyro_ts  = 0.0  # sentinel; first real gyro packet (sensor_ts_ms > 0) always looks new
 
+    capture    = group.raw_telemetry  # latest raw capture per motor; decoded on the PC, not here
     imu_stale  = FuseImuStaleness(IMU_STALE_MS)
     ctrl_dir   = FuseControlDirection(core.angle_pid.output_limit, CTRL_DIR_TRIP_TICKS)
     sensor_coh = FuseSensorCoherence(SENSOR_COH_WARMUP_TICKS, SENSOR_COH_THRESHOLD)
@@ -284,6 +285,7 @@ def stabilize(core, group, runner, telemetry, imu, cfg, duration_ms=None):
             core.last_rate_setpoint,
             core.last_rate_error, core.rate_pid.last_p, core.rate_pid.last_i, core.rate_pid.last_d,
             core.last_output, m1, m2, m3, m4,
+            capture(0) or 0, capture(1) or 0, capture(2) or 0, capture(3) or 0,
         )
 
         if core.last_is_outer:

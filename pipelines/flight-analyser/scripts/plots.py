@@ -10,6 +10,7 @@ Currently supported plot types (--type argument, default: all):
   histogram      -- Hold-error distribution (post-settle)            -> 04_hold_error_distribution.png
   phase          -- Phase portrait (angle vs angular rate)           -> 05_phase_portrait.png
   cycle_timing   -- Rate-loop (inner) cycle dt vs nominal period     -> 06_cycle_timing.png
+  motor_erpm     -- Per-motor eRPM (bidirectional DShot) vs throttle -> 07_motor_erpm.png
 
 Run from project root:
   python .claude/skills/analyse-flight/scripts/plots.py test_runs/flights/<flight_id>
@@ -848,6 +849,37 @@ def render_cycle_timing(data: CycleTimingPlotData, label: str) -> "plt.Figure":
 # Dispatcher
 # ---------------------------------------------------------------------------
 
+def render_motor_erpm(fd: FlightData, label: str) -> "plt.Figure":
+    """
+    Per-motor eRPM from the ESC replies, one panel per lever end, with the
+    commanded throttle on a second axis. Gaps are captures that did not decode.
+    """
+    t_s = (fd.t_ms - fd.t_ms[0]) / 1000.0
+    fmt, xlabel = _time_formatter(float(t_s[-1]))
+    throttles = (fd.m1, fd.m2, fd.m3, fd.m4)
+
+    fig, axes = plt.subplots(2, 1, figsize=(12, 8), sharex=True)
+    fig.suptitle(f"Motor eRPM (bidirectional DShot) -- {label}", fontsize=13)
+    for ax, (first, second, end) in zip(axes, ((0, 2, "M1 end"), (1, 3, "M2 end"))):
+        ax_thr = ax.twinx()
+        for i, style in ((first, "-"), (second, "--")):
+            ax.plot(t_s, fd.erpm[i], label=f"M{i + 1} eRPM", linewidth=0.8, linestyle=style)
+            ax_thr.plot(t_s, throttles[i], label=f"M{i + 1} throttle", linewidth=0.6,
+                        linestyle=style, color="grey", alpha=0.6)
+        ax.set_ylabel("eRPM")
+        ax_thr.set_ylabel("Throttle")
+        ax.set_title(end)
+        ax.grid(True, alpha=0.3)
+        h1, _ = ax.get_legend_handles_labels()
+        h2, _ = ax_thr.get_legend_handles_labels()
+        ax.legend(handles=h1 + h2, loc="upper left", fontsize=8)
+    axes[-1].set_xlabel(xlabel)
+    if fmt is not None:
+        axes[-1].xaxis.set_major_formatter(fmt)
+    fig.tight_layout()
+    return fig
+
+
 def main():
     parser = argparse.ArgumentParser(
         prog="plots.py",
@@ -856,7 +888,7 @@ def main():
                         help="Path to the run folder (test_runs/flights/<id>)")
     parser.add_argument("--type", dest="plot_type",
                         choices=["timeseries", "phase", "histogram", "spectrum",
-                                 "step_response", "cycle_timing", "all"],
+                                 "step_response", "cycle_timing", "motor_erpm", "all"],
                         default="all",
                         help="Which figure(s) to generate (default: all)")
     args = parser.parse_args()
@@ -932,6 +964,16 @@ def main():
         fig.savefig(out, dpi=150, bbox_inches="tight")
         plt.close(fig)
         print(f"Saved: {out}")
+
+    if do_all or args.plot_type == "motor_erpm":
+        if fd.erpm is not None:
+            fig = render_motor_erpm(fd, label)
+            out = analysis_dir / "07_motor_erpm.png"
+            fig.savefig(out, dpi=150, bbox_inches="tight")
+            plt.close(fig)
+            print(f"Saved: {out}")
+        else:
+            print("Skipped 07_motor_erpm.png -- run has no eRPM columns.")
 
 
 if __name__ == "__main__":

@@ -27,16 +27,44 @@ import sys
 import tempfile
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "dependencies" / "DShot" / "driver"))
+from gcr_decode import analyze_frame  # noqa: E402  (pure Python, shared with the Pico driver)
+
 # Mirror of recorder.py _RECORD_FMT — must stay in sync if the Pico format changes.
-_LOG_RECORD_FMT  = "<I20fHHHHHH"
+_LOG_RECORD_FMT  = "<I20fHHHHHHIIII"
 _LOG_RECORD_SIZE = struct.calcsize(_LOG_RECORD_FMT)
 _LOG_CSV_HEADER  = (
     "T_MS,ENC_ROLL,"
     "IMU_QR,IMU_QI,IMU_QJ,IMU_QK,IMU_GRV_ACC,GRV_LAG_MS,"
     "GYRO_X,IMU_GYRO_ACC,GYRO_LAG_MS,"
     "ANG_ERR,ANG_P,ANG_I,ANG_D,RATE_SP,RATE_ERR,RATE_P,RATE_I,"
-    "RATE_D,PID_OUT,M1,M2,M3,M4,DT_MS,MAX_DT_MS"
+    "RATE_D,PID_OUT,M1,M2,M3,M4,DT_MS,MAX_DT_MS,"
+    "ERPM_M1,ERPM_M2,ERPM_M3,ERPM_M4"
 )
+
+# Mirror of the DShot driver's capture_mailbox.FRAME_BITS: a capture is frame | token << FRAME_BITS.
+# (capture_mailbox imports micropython, so it cannot be imported here.)
+CAPTURE_FRAME_BITS = 21
+CAPTURE_FRAME_MASK = (1 << CAPTURE_FRAME_BITS) - 1
+
+
+def capture_to_erpm(capture):
+    """eRPM of one raw bidirectional DShot capture, as a CSV field.
+
+    "" when there is no capture or the reply failed its GCR/CRC check; 0 for AM32's
+    "not running" reply; otherwise the electrical RPM (shaft RPM = eRPM / pole pairs).
+    A capture is not proof that the ESC replied: a silent ESC lets the receiver capture
+    the driver's own frame, which can pass the CRC. Judge liveness against the command.
+    """
+    if capture == 0:
+        return ""
+    reply = analyze_frame(capture & CAPTURE_FRAME_MASK)
+    if not reply["crc_ok"] or reply["erpm"] is None:
+        return ""
+    if reply["not_running"]:
+        return "0"
+    return str(round(reply["erpm"]))
 
 PYTHON = sys.executable  # use same interpreter that's running this script
 
@@ -108,14 +136,16 @@ def _decode_log_bin(raw):
          gyro_x, gyro_acc, gyro_lag,
          ang_err, ang_p, ang_i, ang_d, rate_sp,
          rate_err, rate_p, rate_i, rate_d, pid_out,
-         m1, m2, m3, m4, dt_ms, max_dt) = struct.unpack_from(_LOG_RECORD_FMT, raw, i * _LOG_RECORD_SIZE)
+         m1, m2, m3, m4, dt_ms, max_dt,
+         cap1, cap2, cap3, cap4) = struct.unpack_from(_LOG_RECORD_FMT, raw, i * _LOG_RECORD_SIZE)
         lines.append(
             f"{t_ms},{enc_roll:.3f},"
             f"{iqr:.5f},{iqi:.5f},{iqj:.5f},{iqk:.5f},{int(grv_acc)},{grv_lag:.2f},"
             f"{gyro_x:.2f},{int(gyro_acc)},{gyro_lag:.2f},"
             f"{ang_err:.2f},{ang_p:.2f},{ang_i:.2f},{ang_d:.2f},"
             f"{rate_sp:.2f},{rate_err:.2f},{rate_p:.2f},{rate_i:.2f},{rate_d:.2f},"
-            f"{pid_out:.2f},{m1},{m2},{m3},{m4},{dt_ms},{max_dt}"
+            f"{pid_out:.2f},{m1},{m2},{m3},{m4},{dt_ms},{max_dt},"
+            f"{capture_to_erpm(cap1)},{capture_to_erpm(cap2)},{capture_to_erpm(cap3)},{capture_to_erpm(cap4)}"
         )
     return "\n".join(lines) + "\n"
 
