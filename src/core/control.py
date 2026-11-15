@@ -19,6 +19,24 @@ def assert_motor_range(base, output_limit, throttle_min, throttle_max):
                 base, output_limit, throttle_min))
 
 
+def assert_dshot_range(throttle_min, throttle_max, floor, ceiling):
+    """Raise ValueError if [throttle_min, throttle_max] is not inside the range the motor driver accepts.
+
+    floor and ceiling are the driver's lowest non-zero throttle and its highest accepted throttle.
+    The driver raises on any value outside them instead of clamping, so a config that could
+    command one must be refused before the motors are armed, not in the middle of a flight.
+    """
+    if throttle_min < floor:
+        raise ValueError(
+            "Config: throttle_min({}) < DShot floor({})".format(throttle_min, floor))
+    if throttle_max > ceiling:
+        raise ValueError(
+            "Config: throttle_max({}) > DShot ceiling({})".format(throttle_max, ceiling))
+    if throttle_min > throttle_max:
+        raise ValueError(
+            "Config: throttle_min({}) > throttle_max({})".format(throttle_min, throttle_max))
+
+
 class ControlCore:
     """Hardware-free cascaded PID control logic for the lever bench.
 

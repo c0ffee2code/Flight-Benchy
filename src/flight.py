@@ -3,21 +3,21 @@ from machine import I2C, Pin
 import utime
 import ujson
 import gc
+import sys
 
 from as5600 import AS5600, to_degrees
 from bno08x import BNO08X, SensorResetError
 from i2c import BNO08X_I2C
-from motor_throttle_group import MotorThrottleGroup
-from dshot_pio import DSHOT_SPEEDS
-from core.control import ControlCore
+from motor_group import MotorGroup
+from core.control import ControlCore, assert_dshot_range
 from recorder import TelemetryRecorder, SdSink
-from pcf8523 import PCF8523
-from ui import set_led
+import motors
+import start_line
 
 # =====================================================
 # Pin assignments
 # =====================================================
-# I2C bus 0 — sensors (AS5600 encoder + BNO085 IMU + PCF8523 RTC)
+# I2C bus 0 — sensors (AS5600 encoder + BNO085 IMU)
 PIN_I2C0_SDA   = const(0)
 PIN_I2C0_SCL   = const(1)
 
@@ -25,11 +25,8 @@ PIN_I2C0_SCL   = const(1)
 PIN_IMU_RST    = const(2)
 PIN_IMU_INT    = const(3)
 
-# DShot motors — M1/M2 moved from GP6/7 to free RGB LED pins (DR-004); M3/M4 on GP4/5
-PIN_MOTOR1     = const(10)
-PIN_MOTOR2     = const(11)
-PIN_MOTOR3     = const(4)
-PIN_MOTOR4     = const(5)
+# DShot motors: GPIO 6-9, defined in motors.py
+# Start/end line to the wingman: GPIO 15, defined in start_line.py
 
 # SD card breakout — SPI0
 PIN_SD_MISO    = const(16)
@@ -48,6 +45,10 @@ IMU_STALE_MS       = const(100)   # ms without any IMU packet before aborting
 CTRL_DIR_TRIP_TICKS   = const(50)   # outer ticks saturated+diverging before abort (~0.5s at 100Hz)
 SENSOR_COH_WARMUP_TICKS = const(200) # outer ticks before coherence fuse activates (~2s at 100Hz)
 SENSOR_COH_THRESHOLD    = const(300) # coherence accumulator trip value (positive = wrong signs)
+
+SESSION_NAME_FILE = "session_name.txt"  # uploaded by the PC with each deploy; names the SD session folder
+OUTCOME_COMPLETED = "completed"
+OUTCOME_ABORTED   = "aborted: "         # an aborted outcome starts with this; the reason follows
 
 # =====================================================
 # Hardware
@@ -86,9 +87,9 @@ def enable_imu_reports(imu, grv_hz, imu_hz):
     of previously saved DCD, and accuracy=0 on all readings for the entire session.
 
     TODO: add an accuracy gate after this call -- poll imu.game_quaternion until
-    accuracy >= 2 before proceeding to arm_motors(). ME converges within a few
+    accuracy >= 2 before proceeding to arming. ME converges within a few
     seconds when DCD is fresh and the sensor is held still, but there is currently
-    no explicit wait. The 5s motor settle in arm_motors() provides incidental time
+    no explicit wait. The 5s motor settle in settle_motors() provides incidental time
     but does not check accuracy.
     """
     imu.game_quaternion.enable(hertz=grv_hz)
@@ -102,20 +103,17 @@ def enable_imu_reports(imu, grv_hz, imu_hz):
                 raise
             utime.sleep_ms(500)
 
-def arm_motors(motors, throttle_min):
-    """Green LED, start DShot, arm ESCs, then idle at throttle_min.
+def settle_motors(group, runner, throttle_min):
+    """Idle all motors at throttle_min, then wait.
 
     The settle delay absorbs the 0.25-0.5s ESC start-time stagger so all motors
     reach steady idle before the ramp begins.
     """
     settle_ms = 5000
-    set_led(g=1)
-    motors.start()
-    motors.arm()
-    motors.setAllThrottles([throttle_min, throttle_min, throttle_min, throttle_min])
-    utime.sleep_ms(settle_ms)
+    group.set_all_throttles([throttle_min] * group.motor_count)
+    motors.wait_ms(runner, settle_ms)
 
-def prespin_motors(motors, throttle_min, base):
+def prespin_motors(group, runner, throttle_min, base):
     """Ramp all motors from throttle_min to base in steps, then dwell.
 
     10-unit increments every 100 ms limit inrush current so the supply stays live
@@ -129,13 +127,31 @@ def prespin_motors(motors, throttle_min, base):
     throttle_step = 10    # throttle units added per ramp step
     for t in range(throttle_min, base + throttle_step, throttle_step):
         v = min(t, base)
-        motors.setAllThrottles([v, v, v, v])
-        utime.sleep_ms(step_ms)
-    utime.sleep_ms(dwell_ms)
+        group.set_all_throttles([v] * group.motor_count)
+        motors.wait_ms(runner, step_ms)
+    motors.wait_ms(runner, dwell_ms)
 
-def init_session(cfg, sink, dt):
+def read_session_name():
+    """The session name the PC chose. Raises OSError when there is none: every session is named by the PC."""
+    with open(SESSION_NAME_FILE) as f:
+        name = f.read().strip()
+    if not name:
+        raise OSError(SESSION_NAME_FILE + " is empty")
+    return name
+
+def check_throttle_range(cfg):
+    """Refuse a config whose throttle range the motor driver would reject mid-flight."""
+    motor_cfg = cfg["vehicle"]["motor"]
+    assert_dshot_range(motor_cfg["throttle_min"], motor_cfg["throttle_max"],
+                       MotorGroup.MIN_THROTTLE, MotorGroup.THROTTLE_CEILING)
+
+def abort_reason(exc):
+    """One line naming the error type and its message."""
+    return "{}: {}".format(type(exc).__name__, exc)
+
+def init_session(cfg, sink, session_name):
     """Open a recording session and return TelemetryRecorder."""
-    sink.init_session(dt)
+    sink.init_session(session_name)
     telemetry = TelemetryRecorder(cfg["bench"]["telemetry"]["sample_every"], sink=sink)
     telemetry.begin_session()
     return telemetry
@@ -206,7 +222,7 @@ class FuseSensorCoherence:
             raise RuntimeError("FuseSensorCoherence: gyro/encoder sign mismatch (sum={:.0f})".format(self.acc_sum))
 
 
-def stabilize(core, motors, telemetry, imu, cfg, duration_ms=None):
+def stabilize(core, group, runner, telemetry, imu, cfg, duration_ms=None):
     """Run cascaded PID control loop until duration_ms elapses.
 
     Inner (rate) loop runs on sensor data delivery: each iteration calls update_sensors()
@@ -254,7 +270,7 @@ def stabilize(core, motors, telemetry, imu, cfg, duration_ms=None):
         gyro_lag_ms = imu.bno_start_diff(g.host_ts_ms)   - g.sensor_ts_ms
 
         m1, m2, m3, m4 = core.step(iqr, iqi, iqj, iqk, gx, ms_to_s(dt_ms), grv_lag_ms)
-        motors.setAllThrottles([m1, m2, m3, m4])
+        group.set_all_throttles([m1, m2, m3, m4])
 
         enc_angle = enc_sign * to_degrees(encoder.read_raw_angle(), axis_center)
 
@@ -275,20 +291,44 @@ def stabilize(core, motors, telemetry, imu, cfg, duration_ms=None):
                 gc.collect()
                 last_gc_ms = now_ms
 
+            motors.check_runner(runner)
             ctrl_dir.update(core.last_rate_setpoint, abs(core.last_ang_err))
             sensor_coh.update(core.last_gyro_x, enc_angle)
 
 # =====================================================
 # Entry point
 # =====================================================
+class FlightAborted(Exception):
+    pass
+
+def print_summary(outcome, facts):
+    print("=== Summary ===")
+    print("Outcome: " + outcome)
+    for key, value in facts.items():
+        print("{}: {}".format(key, value))
+    print("=== Flight completed ===" if outcome == OUTCOME_COMPLETED else "=== Flight aborted ===")
+
 def run():
+    """One flight, started by the PC. Prints facts and the outcome; raises FlightAborted when aborted.
+
+    The Pico reports, the PC judges: nothing here decides more than whether the
+    flight ran to its end. Whatever happens, the motors are stopped in finally.
+    """
+    print("=== Flight ===")
+    outcome   = OUTCOME_COMPLETED
     telemetry = None
-    motors = None
-    sd_sink = None
+    sd_sink   = None
+    group     = None
+    runner    = None
+    line      = None
+    facts     = {}
     try:
         cfg = load_config()
+        check_throttle_range(cfg)
+        core = ControlCore(cfg)
+        session_name = read_session_name()
 
-        rtc = PCF8523(i2c)
+        line = start_line.make()
         sd_sink = SdSink(
             sck=PIN_SD_SCK,
             mosi=PIN_SD_MOSI,
@@ -296,13 +336,8 @@ def run():
             cs=PIN_SD_CS,
             preallocate_bytes=cfg["bench"]["telemetry"]["preallocate_bytes"],
         )
-        telemetry = init_session(cfg, sd_sink, rtc.datetime())
-
-        core = ControlCore(cfg)
-        motors = MotorThrottleGroup(
-            [Pin(PIN_MOTOR1), Pin(PIN_MOTOR2), Pin(PIN_MOTOR3), Pin(PIN_MOTOR4)],
-            DSHOT_SPEEDS.DSHOT600,
-        )
+        telemetry = init_session(cfg, sd_sink, session_name)
+        print("Session: " + sd_sink.path)
 
         imu = BNO08X_I2C(
             i2c,
@@ -311,39 +346,61 @@ def run():
             int_pin=Pin(PIN_IMU_INT, Pin.IN, Pin.PULL_UP),
         )
         enable_imu_reports(imu, cfg["vehicle"]["loops"]["angle"]["frequency_hz"], cfg["vehicle"]["loops"]["rate"]["frequency_hz"])
-        arm_motors(motors, cfg["vehicle"]["motor"]["throttle_min"])
-        prespin_motors(motors, cfg["vehicle"]["motor"]["throttle_min"], cfg["vehicle"]["motor"]["base_throttle"])
+
+        group, runner = motors.start_motors()
+        line.value(1)
+        facts["line_high_ticks_ms"] = utime.ticks_ms()
+        arm_ms = motors.arm_group(group, runner)
+        facts["arm_ms"] = arm_ms
+        print("Armed after {}ms.".format(arm_ms))
+
+        motor_cfg = cfg["vehicle"]["motor"]
+        settle_motors(group, runner, motor_cfg["throttle_min"])
+        prespin_motors(group, runner, motor_cfg["throttle_min"], motor_cfg["base_throttle"])
         duration_s = cfg["session"]["duration_s"]
 
         stabilize(core,
-                  motors,
+                  group,
+                  runner,
                   telemetry,
                   imu,
                   cfg,
                   duration_ms=s_to_ms(duration_s) if duration_s is not None else None)
 
-    except Exception as e:
-        set_led(r=1)
+    except BaseException as e:  # KeyboardInterrupt (mpremote Ctrl-C) included: the motors must still stop
+        outcome = OUTCOME_ABORTED + abort_reason(e)
+        sys.print_exception(e)
         if telemetry is not None:
             telemetry.write_crash_log(e)
-        raise
 
     finally:
-        if motors is not None:
+        if group is not None:
+            exited = motors.stop_motors(group, runner)
+            facts["schedule_behind_count"] = runner.schedule_behind_count
+            if not exited:
+                reason = "Core 1 loop did not stop before deactivate()"
+                if outcome == OUTCOME_COMPLETED:
+                    outcome = OUTCOME_ABORTED + reason
+                else:
+                    outcome = outcome + "; " + reason
+        if line is not None:
+            line.value(0)
+        if sd_sink is not None and sd_sink.path is not None:
             try:
-                motors.stop()
+                sd_sink.write_meta(outcome, facts)
             except Exception:
-                pass
-        set_led(b=1)
+                pass  # the console summary below still carries the outcome
         if telemetry is not None:
             telemetry.end_session()
         elif sd_sink is not None:
             sd_sink.close()
+        print_summary(outcome, facts)
+
+    if outcome != OUTCOME_COMPLETED:
+        raise FlightAborted(outcome)
 
 if __name__ == '__main__':
-    import sys
     try:
         run()
-    except Exception as e:
-        sys.print_exception(e, sys.stderr)
-        sys.exit(1)
+    except FlightAborted:
+        sys.exit(1)  # the summary above already carries the reason

@@ -1,7 +1,7 @@
 """ControlCore unit tests — loop scheduling, sign contracts, outer period precision, feedforward direction."""
 import pytest
 from math import radians, cos, sin
-from core.control import ControlCore
+from core.control import ControlCore, assert_dshot_range
 
 
 def _outer_ticks(cfg):
@@ -151,3 +151,31 @@ def test_feedforward_direction(cfg):
         f"Expected ff_sign=+1 to worsen estimate vs raw GRV. "
         f"wrong={estimate_wrong:.3f}, phi_grv={phi_grv:.3f}, truth={phi:.3f}"
     )
+
+
+# ---------------------------------------------------------------------------
+# DShot throttle range: the driver accepts 0 or [floor, ceiling] and raises otherwise
+# ---------------------------------------------------------------------------
+
+DSHOT_FLOOR = 48
+DSHOT_CEILING = 500
+
+
+def test_dshot_range_accepts_range_inside_driver_limits():
+    assert_dshot_range(48, 500, DSHOT_FLOOR, DSHOT_CEILING)
+    assert_dshot_range(90, 300, DSHOT_FLOOR, DSHOT_CEILING)
+
+
+def test_dshot_range_rejects_max_above_ceiling():
+    with pytest.raises(ValueError, match="throttle_max"):
+        assert_dshot_range(90, 900, DSHOT_FLOOR, DSHOT_CEILING)
+
+
+def test_dshot_range_rejects_min_below_floor():
+    with pytest.raises(ValueError, match="throttle_min"):
+        assert_dshot_range(20, 300, DSHOT_FLOOR, DSHOT_CEILING)
+
+
+def test_dshot_range_rejects_inverted_range():
+    with pytest.raises(ValueError, match="throttle_min"):
+        assert_dshot_range(300, 200, DSHOT_FLOOR, DSHOT_CEILING)

@@ -42,19 +42,17 @@ class SdSink:
         self._run_dir = None
         self._f = None
 
-    def init_session(self, dt):
-        """Create a timestamped run directory, copy config and open log file.
+    def init_session(self, session_name):
+        """Create the run directory, copy config and open log file.
 
-        dt: (year, month, day, weekday, hour, minute, second) from PCF8523.datetime().
-        Call once when the recording session actually starts (after arming).
+        session_name: the folder name the PC chose for this run (YYYY-MM-DD_hh-mm-ss).
+        Raises OSError if the folder already exists, so a run never overwrites another.
         """
         try:
             os.mkdir(_LOG_DIR)
         except OSError:
             pass  # already exists
-        self._run_dir = "{}/{:04d}-{:02d}-{:02d}_{:02d}-{:02d}-{:02d}".format(
-            _LOG_DIR, dt[0], dt[1], dt[2], dt[4], dt[5], dt[6]
-        )
+        self._run_dir = _LOG_DIR + "/" + session_name
         os.mkdir(self._run_dir)
 
         with open("config.json", "rb") as src:
@@ -125,6 +123,16 @@ class SdSink:
                 sys.print_exception(exc, f)
         except Exception:
             pass
+
+    def write_meta(self, outcome, facts):
+        """Write meta.txt (key=value lines): how the run ended plus device-side facts.
+
+        pull_flights.py folds it into the run's session.json on the PC.
+        """
+        with open(self._run_dir + "/meta.txt", "w") as f:
+            f.write("outcome={}\n".format(outcome))
+            for key, value in facts.items():
+                f.write("{}={}\n".format(key, value))
 
     def _finalize_log(self, actual_bytes):
         """Copy actual_bytes from log.tmp to log.bin, then remove log.tmp."""

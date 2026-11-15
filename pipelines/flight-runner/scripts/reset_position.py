@@ -1,39 +1,41 @@
 """
-Open-loop position reset — drives M1 end to the restrictor (resting position).
+Open-loop position reset -- drives the M1 end to the restrictor (resting position).
 
-Applies a fixed M1 throttle for RESET_DURATION_MS, then disarms.
-Run via:  python -m mpremote connect COM7 run .claude/commands/reset_position.py
-No SD card or encoder access needed — open-loop only.
+Arms M1 alone, applies a fixed M1 throttle for RESET_DURATION_MS, then stops it.
+Run via:  python -m mpremote connect COM7 run pipelines/flight-runner/scripts/reset_position.py
+Needs the motor driver deployed (deploy.py --full). No SD card or encoder access -- open-loop only.
+
+The throttle values were set for the previous motors and ESCs and have not been
+re-measured on the 4-in-1 AM32 power train; treat them as provisional.
 """
 from micropython import const
-from machine import Pin
-import utime
 
-from dshot_pio import DShotPIO, DSHOT_SPEEDS
-
-PIN_MOTOR1 = const(10)
+import motors
 
 THROTTLE_MIN      = const(100)
-THROTTLE_RESET    = const(350)   # above ~290 flip threshold (bench_sweep 2026-04-11)
+THROTTLE_RESET    = const(350)
+IDLE_MS           = const(1500)
 RESET_DURATION_MS = const(3000)
+COOLDOWN_MS       = const(500)
 
-
-def send_for_ms(motor, throttle, duration_ms):
-    start = utime.ticks_ms()
-    while utime.ticks_diff(utime.ticks_ms(), start) < duration_ms:
-        motor.sendThrottleCommand(throttle)
-        utime.sleep_us(1000)
+M1_ONLY = (motors.MOTOR_LAYOUT[0],)
 
 
 def main():
-    motor = DShotPIO(0, Pin(PIN_MOTOR1), DSHOT_SPEEDS.DSHOT600)
-    motor.start()
-    send_for_ms(motor, 0, 500)                   # arm ESC
-    send_for_ms(motor, THROTTLE_MIN, 1500)        # idle before thrust
-    print("Armed. Applying M1 reset thrust ({} for {}ms) ...".format(THROTTLE_RESET, RESET_DURATION_MS))
-    send_for_ms(motor, THROTTLE_RESET, RESET_DURATION_MS)
-    send_for_ms(motor, THROTTLE_MIN, 500)         # cooldown
-    send_for_ms(motor, 0, 200)                    # disarm
+    group, runner = motors.start_motors(M1_ONLY)
+    try:
+        arm_ms = motors.arm_group(group, runner)
+        print("Armed after {}ms.".format(arm_ms))
+        group.set_all_throttles([THROTTLE_MIN])
+        motors.wait_ms(runner, IDLE_MS)
+        print("Applying M1 reset thrust ({} for {}ms) ...".format(THROTTLE_RESET, RESET_DURATION_MS))
+        group.set_all_throttles([THROTTLE_RESET])
+        motors.wait_ms(runner, RESET_DURATION_MS)
+        group.set_all_throttles([THROTTLE_MIN])
+        motors.wait_ms(runner, COOLDOWN_MS)
+    finally:
+        if not motors.stop_motors(group, runner):
+            raise RuntimeError("Core 1 loop did not stop before deactivate()")
     print("Done -- M1 end at restrictor.")
 
 

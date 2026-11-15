@@ -1,40 +1,59 @@
 """
-deploy.py — upload config.json + specification.json (and optionally all source files) to the Pico
+deploy.py -- upload config.json + specification.json (and optionally all source files) to the Pico, then reset it
 
 Run from project root:
-  python .claude/commands/deploy.py [--full]
+  python pipelines/flight-runner/scripts/deploy.py [--full] [--session NAME]
 
-  (no flag)  Upload config.json + specification.json — use for PID / config tuning between runs
-  --full     Upload config.json + specification.json + all source files — use after code changes
+  (no flag)       Upload config.json + specification.json -- use for config tuning between runs
+  --full          Also upload all source files -- use after code changes
+  --session NAME  Also upload session_name.txt, the SD folder name of the next flight (set by run.py)
+
+After every upload succeeded, the Pico is hard-reset (mpremote reset). A run
+started with `mpremote run` otherwise reuses the previous VM, and every
+bidirectional DShot capture then reads zero.
 
 Pico must be connected on COM7. mpremote interrupts any running script on connect.
 """
 
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 PYTHON   = sys.executable
 COM_PORT = "COM7"
 ROOT     = Path(__file__).resolve().parents[3]
 
+# Time for the Pico's USB to re-enumerate after a reset
+RESET_SETTLE_S = 3
+
+SESSION_NAME_FILE = "session_name.txt"
+
 SOURCE_FILES = [
-    ("src/main.py",                          "main.py"),
     ("src/flight.py",                        "flight.py"),
+    ("src/motors.py",                        "motors.py"),
     ("src/core/__init__.py",                 "core/__init__.py"),
     ("src/core/control.py",                  "core/control.py"),
     ("src/core/pid.py",                      "core/pid.py"),
     ("src/core/mixer.py",                    "core/mixer.py"),
-    ("src/ui.py",                            "ui.py"),
     ("src/telemetry/recorder.py",            "recorder.py"),
-    ("dependencies/PCF8523/src/pcf8523.py",               "pcf8523.py"),
     ("src/telemetry/sdcard.py",                           "sdcard.py"),
     ("dependencies/AS5600/driver/as5600.py",              "as5600.py"),
     ("dependencies/BNO085/src/bno08x.py",                 "bno08x.py"),
     ("dependencies/BNO085/src/i2c.py",                    "i2c.py"),
     ("dependencies/DShot/driver/dshot_pio.py",            "dshot_pio.py"),
-    ("dependencies/DShot/driver/motor_throttle_group.py", "motor_throttle_group.py"),
+    ("dependencies/DShot/driver/motor_group.py",          "motor_group.py"),
+    ("dependencies/DShot/driver/capture_mailbox.py",      "capture_mailbox.py"),
+    ("dependencies/DShot/driver/gcr_decode.py",           "gcr_decode.py"),
+    ("dependencies/DShot/driver/dshot_profiles.py",       "dshot_profiles.py"),
+    # Application-side helpers from the DShot bench, used as they are
+    ("dependencies/DShot/tests/bench/core1_runner.py",    "core1_runner.py"),
+    ("dependencies/DShot/tests/bench/decode_tally.py",    "decode_tally.py"),
+    ("dependencies/DShot/tests/bench/wingman/main_pico/start_line.py", "start_line.py"),
 ]
+
+# Files earlier layouts left on the Pico. main.py in particular would auto-run after every reset.
+STALE_REMOTE_FILES = ["main.py", "ui.py", "motor_throttle_group.py", "pcf8523.py"]
 
 CONFIG_FILES = [
     ("src/config.json",        "config.json"),
@@ -42,43 +61,90 @@ CONFIG_FILES = [
 ]
 
 
-def _ensure_core_dir():
+def mpremote(*args, timeout=30):
+    return subprocess.run(
+        [PYTHON, "-m", "mpremote", "connect", COM_PORT, *args],
+        capture_output=True, text=True, timeout=timeout,
+    )
+
+
+def ensure_core_dir():
     """Create :core/ on the Pico if it does not exist (ignore error if it does)."""
-    subprocess.run(
-        [PYTHON, "-m", "mpremote", "connect", COM_PORT, "fs", "mkdir", ":core"],
-        capture_output=True, timeout=10,
-    )
+    mpremote("fs", "mkdir", ":core", timeout=10)
 
 
-def _upload(local_rel, remote_name):
-    local = ROOT / local_rel
-    if not local.exists():
-        print(f"  MISSING  {local_rel}")
+def remove_stale_files():
+    for name in STALE_REMOTE_FILES:
+        if mpremote("fs", "rm", f":{name}", timeout=10).returncode == 0:
+            print(f"  REMOVED  :{name}")
+
+
+def upload(local, remote_name, label=None):
+    label = label or str(local)
+    if not Path(local).exists():
+        print(f"  MISSING  {label}")
         return False
-    result = subprocess.run(
-        [PYTHON, "-m", "mpremote", "connect", COM_PORT, "cp", str(local), f":{remote_name}"],
-        capture_output=True, text=True, timeout=30,
-    )
+    result = mpremote("cp", str(local), f":{remote_name}")
     if result.returncode != 0:
-        print(f"  FAIL     {local_rel}: {result.stderr.strip()}")
+        print(f"  FAIL     {label}: {result.stderr.strip()}")
         return False
-    print(f"  OK       {local_rel} -> :{remote_name}")
+    print(f"  OK       {label} -> :{remote_name}")
     return True
 
 
-def main():
-    full = "--full" in sys.argv
+def upload_session_name(session):
+    tmp = ROOT / "tmp" / SESSION_NAME_FILE
+    tmp.parent.mkdir(exist_ok=True)
+    tmp.write_text(session + "\n", encoding="utf-8")
+    try:
+        return upload(tmp, SESSION_NAME_FILE, label=f"{SESSION_NAME_FILE} ({session})")
+    finally:
+        tmp.unlink()
+
+
+def hard_reset():
+    """Reset the Pico and wait for its USB to come back."""
+    result = mpremote("reset", timeout=15)
+    time.sleep(RESET_SETTLE_S)
+    return result.returncode == 0
+
+
+def deploy(full=False, session=None):
+    """Upload, then reset. Returns True when every upload and the reset succeeded."""
     files = (CONFIG_FILES + SOURCE_FILES) if full else CONFIG_FILES
     mode = "full deploy" if full else "config only"
 
     print(f"Deploying to Pico on {COM_PORT} ({mode})...")
     if full:
-        _ensure_core_dir()
-    ok = sum(_upload(loc, rem) for loc, rem in files)
-    failed = len(files) - ok
+        ensure_core_dir()
+        remove_stale_files()
+    ok = sum(upload(ROOT / loc, rem, label=loc) for loc, rem in files)
+    total = len(files)
+    if session is not None:
+        total += 1
+        ok += upload_session_name(session)
+    failed = total - ok
 
-    print(f"\nDone: {ok} uploaded, {failed} failed.")
+    print(f"\nUploaded {ok}, failed {failed}.")
     if failed:
+        return False
+    if not hard_reset():
+        print("Reset failed.")
+        return False
+    print("Pico reset.")
+    return True
+
+
+def main():
+    args = sys.argv[1:]
+    full = "--full" in args
+    session = None
+    if "--session" in args:
+        i = args.index("--session")
+        if i + 1 >= len(args):
+            sys.exit("--session needs a name")
+        session = args[i + 1]
+    if not deploy(full=full, session=session):
         sys.exit(1)
 
 
