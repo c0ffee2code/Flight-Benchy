@@ -9,6 +9,7 @@ from as5600 import AS5600, to_degrees
 from bno08x import BNO08X, SensorResetError
 from i2c import BNO08X_I2C
 from motor_group import MotorGroup
+from decode_tally import SpinWatch
 from core.control import ControlCore, assert_dshot_range
 from recorder import TelemetryRecorder, SdSink
 import motors
@@ -45,6 +46,7 @@ IMU_STALE_MS       = const(100)   # ms without any IMU packet before aborting
 CTRL_DIR_TRIP_TICKS   = const(50)   # outer ticks saturated+diverging before abort (~0.5s at 100Hz)
 SENSOR_COH_WARMUP_TICKS = const(200) # outer ticks before coherence fuse activates (~2s at 100Hz)
 SENSOR_COH_THRESHOLD    = const(300) # coherence accumulator trip value (positive = wrong signs)
+MOTOR_SPIN_LIMIT_MS     = const(2000) # commanded to spin with no real eRPM for longer than this -> abort
 
 SESSION_NAME_FILE = "session_name.txt"  # uploaded by the PC with each deploy; names the SD session folder
 OUTCOME_COMPLETED = "completed"
@@ -103,7 +105,7 @@ def enable_imu_reports(imu, grv_hz, imu_hz):
                 raise
             utime.sleep_ms(500)
 
-def settle_motors(group, runner, throttle_min):
+def settle_motors(group, runner, motor_spin, throttle_min):
     """Idle all motors at throttle_min, then wait.
 
     The settle delay absorbs the 0.25-0.5s ESC start-time stagger so all motors
@@ -111,9 +113,9 @@ def settle_motors(group, runner, throttle_min):
     """
     settle_ms = 5000
     group.set_all_throttles([throttle_min] * group.motor_count)
-    motors.wait_ms(runner, settle_ms)
+    motors.wait_ms(runner, settle_ms, motor_spin.check)
 
-def prespin_motors(group, runner, throttle_min, base):
+def prespin_motors(group, runner, motor_spin, throttle_min, base):
     """Ramp all motors from throttle_min to base in steps, then dwell.
 
     10-unit increments every 100 ms limit inrush current so the supply stays live
@@ -128,8 +130,8 @@ def prespin_motors(group, runner, throttle_min, base):
     for t in range(throttle_min, base + throttle_step, throttle_step):
         v = min(t, base)
         group.set_all_throttles([v] * group.motor_count)
-        motors.wait_ms(runner, step_ms)
-    motors.wait_ms(runner, dwell_ms)
+        motors.wait_ms(runner, step_ms, motor_spin.check)
+    motors.wait_ms(runner, dwell_ms, motor_spin.check)
 
 def read_session_name():
     """The session name the PC chose. Raises OSError when there is none: every session is named by the PC."""
@@ -222,7 +224,47 @@ class FuseSensorCoherence:
             raise RuntimeError("FuseSensorCoherence: gyro/encoder sign mismatch (sum={:.0f})".format(self.acc_sum))
 
 
-def stabilize(core, group, runner, telemetry, imu, cfg, duration_ms=None):
+class FuseMotorSpin:
+    """Raises RuntimeError if a motor commanded to spin decodes no real eRPM for limit_ms.
+
+    Each check decodes the newest capture of one motor, in turn, so the decode
+    cost stays at one per check (decoding is too slow to do for every motor every
+    cycle). A real eRPM is a CRC-valid reply other than AM32's "not running".
+    A capture is not proof that the ESC replied -- a silent ESC lets the receiver
+    capture the driver's own frame, which can pass the CRC -- so this catches a
+    motor that reports "not running" or nothing usable, not every silent ESC.
+    """
+
+    def __init__(self, group, limit_ms):
+        self.group    = group
+        self.watches  = [SpinWatch(limit_ms, MotorGroup.MIN_THROTTLE) for _ in range(group.motor_count)]
+        self.last     = [0] * group.motor_count
+        self.next     = 0
+        self.start_ms = utime.ticks_ms()
+
+    def check(self, now_ms):
+        group     = self.group
+        throttles = group.throttles  # read without copying; each element is written atomically
+        elapsed   = utime.ticks_diff(now_ms, self.start_ms)
+
+        i = self.next
+        self.next = (i + 1) % group.motor_count
+        capture = group.raw_telemetry(i)
+        if capture is not None and capture != self.last[i]:
+            self.last[i] = capture
+            reply = group.decode_telemetry(i, capture)
+            if reply["crc_ok"] and not reply["not_running"]:
+                self.watches[i].note_spin(elapsed)
+
+        for m in range(group.motor_count):
+            watch = self.watches[m]
+            watch.note_throttle(throttles[m], elapsed)
+            if watch.tripped(throttles[m], elapsed):
+                raise RuntimeError("FuseMotorSpin: motor {} throttle={}: no real eRPM for {}ms > limit={}ms".format(
+                    m + 1, throttles[m], watch.stuck_ms(throttles[m], elapsed), watch.limit_ms))
+
+
+def stabilize(core, group, runner, telemetry, imu, cfg, motor_spin, duration_ms=None):
     """Run cascaded PID control loop until duration_ms elapses.
 
     Inner (rate) loop runs on sensor data delivery: each iteration calls update_sensors()
@@ -294,6 +336,7 @@ def stabilize(core, group, runner, telemetry, imu, cfg, duration_ms=None):
                 last_gc_ms = now_ms
 
             motors.check_runner(runner)
+            motor_spin.check(now_ms)
             ctrl_dir.update(core.last_rate_setpoint, abs(core.last_ang_err))
             sensor_coh.update(core.last_gyro_x, enc_angle)
 
@@ -357,8 +400,9 @@ def run():
         print("Armed after {}ms.".format(arm_ms))
 
         motor_cfg = cfg["vehicle"]["motor"]
-        settle_motors(group, runner, motor_cfg["throttle_min"])
-        prespin_motors(group, runner, motor_cfg["throttle_min"], motor_cfg["base_throttle"])
+        motor_spin = FuseMotorSpin(group, MOTOR_SPIN_LIMIT_MS)
+        settle_motors(group, runner, motor_spin, motor_cfg["throttle_min"])
+        prespin_motors(group, runner, motor_spin, motor_cfg["throttle_min"], motor_cfg["base_throttle"])
         duration_s = cfg["session"]["duration_s"]
 
         stabilize(core,
@@ -367,6 +411,7 @@ def run():
                   telemetry,
                   imu,
                   cfg,
+                  motor_spin,
                   duration_ms=s_to_ms(duration_s) if duration_s is not None else None)
 
     except BaseException as e:  # KeyboardInterrupt (mpremote Ctrl-C) included: the motors must still stop

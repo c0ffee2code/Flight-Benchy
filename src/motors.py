@@ -90,11 +90,19 @@ def arm_group(group, runner):
     return utime.ticks_diff(utime.ticks_ms(), start)
 
 
-def wait_ms(runner, duration_ms):
-    """Sleep duration_ms while watching the Core 1 loop for an error."""
+def wait_ms(runner, duration_ms, on_tick=None):
+    """Sleep duration_ms while watching the Core 1 loop for an error.
+
+    on_tick, when given, is called with ticks_ms every RUNNER_CHECK_MS (a fuse check).
+    """
     start = utime.ticks_ms()
-    while utime.ticks_diff(utime.ticks_ms(), start) < duration_ms:
+    while True:
+        now = utime.ticks_ms()
+        if utime.ticks_diff(now, start) >= duration_ms:
+            return
         check_runner(runner)
+        if on_tick is not None:
+            on_tick(now)
         utime.sleep_ms(RUNNER_CHECK_MS)
 
 
