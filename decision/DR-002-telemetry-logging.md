@@ -194,3 +194,10 @@ A production flight controller would isolate telemetry failures from the control
 
 - `sdcard.py` MicroPython driver (from micropython-lib, with stop bit fix applied)
 - Motor pin reassignment in `main.py` (final assignment GPIO 10/11 — see DR-004)
+## Amendment — 2026-11-15: Session folders named by the PC (DR-017)
+
+Run folders are still `/sd/flights/YYYY-MM-DD_hh-mm-ss/`, but the name now comes from the PC, which uploads it as
+`session_name.txt` with each deploy. The PC knows the run's name before it starts, records the run in its own
+session.json from the first step, and pulls exactly that session afterwards, with no folder-list diff. The PCF8523 is no
+longer read by a flight; the board can stay on the bus. Each session also gets `meta.txt`, holding the run's outcome and
+device-side facts, which the PC folds into session.json.

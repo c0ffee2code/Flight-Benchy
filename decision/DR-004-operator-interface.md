@@ -1,6 +1,6 @@
 # DR-004: Operator Interface — Buttons + RGB LED
 
-**Status:** Accepted
+**Status:** Superseded by DR-017 (2026-11-15) -- Display Pack removed
 **Date:** 2026-02-15
 **Context:** Resolve SPI0 conflict between SD card breakout and Pimoroni Display Pack LCD
 
@@ -106,3 +106,11 @@ The multi-button UX is unchanged (B+Y to arm, A to start, B+Y to disarm). LCD `d
 - Motor pin reassignment in `main.py` (GPIO 6/7 → GPIO 10/11) — done
 - Standard MicroPython firmware on Pico 2 — manual step (flash before deploying)
 - Display pack breadboard rewiring — manual step (buttons + LED only)
+
+## Amendment — 2026-11-15: Display Pack removed (DR-017)
+
+The Display Pack is no longer on the bench. Runs are started and judged from the PC, so the button-driven start had no
+user, and its LED occupied GPIO 6–8, which now carry the motor signals (ESC channels 1–4 on GPIO 6–9, the DShot bench's
+wiring). `ui.py` and the boot-time `main.py` are removed. The Pico has no on-board status indicator any more: the
+outcome of a run is its console summary and the session record the PC keeps. GPIO 12–14 are free; GPIO 15 is the
+wingman's start line.
