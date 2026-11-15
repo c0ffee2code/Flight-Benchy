@@ -105,16 +105,18 @@ This is the engineering loop the skill enforces: *propose a tighter bar → prov
 Two Python scripts do the mechanical work. The parent calls them via Bash and parses their
 stdout as JSON. Context stays clean — script progress goes to stderr only.
 
-- **`flight-runner`** (`python .claude/agents/flight-runner/run.py`) — at each iteration,
-  executes the hardware pipeline: check_config → reset → deploy → run → pull. Stdout JSON:
-  `completed` (with run_id) or `failed` (with stage, run_id if assigned, rig_state,
-  error_summary). Contract documented in `.claude/agents/flight-runner/flight-runner.md`.
+- **`flight-runner`** (`python pipelines/flight-runner/run.py`) — at each iteration,
+  executes the whole pipeline: tests → check_config → name session → deploy → reset → run →
+  pull → analyse (it calls flight-analyser itself). Stdout JSON: `completed` (with run_id and
+  `analysis`, the analyser's own result) or `failed` (with stage, run_id if assigned,
+  rig_state, error_summary; `analysis` too when the analyser failed). A refused or aborted
+  flight fails with stage `run`; its facts are in `test_runs/flights/<run_id>/session.json`
+  and `run.log`.
 
-- **`flight-analyser`** (`python .claude/agents/flight-analyser/run.py <run_id>`) — after
-  flight-runner completes, runs the analysis pipeline: gate → plots → verdict → diagnose →
-  report. Stdout JSON: `completed` (with run_id, summary_md_path, headline_kpis) or `failed`
-  (with stage, partial_summary_path, error_summary). On `completed`, the parent reads
-  `summary.md` directly. Contract documented in `.claude/agents/flight-analyser/flight-analyser.md`.
+- **`flight-analyser`** (`python pipelines/flight-analyser/run.py <run_id>`) — the analysis
+  pipeline: gate → plots → verdict → diagnose → report. Its JSON is `completed` (with run_id,
+  summary_md_path, headline_kpis) or `failed` (with stage, partial_summary_path,
+  error_summary). Run it directly only to re-analyse an existing run.
 
 - **`prior-session-finder`** (model: Haiku — reads tuning session files via Read/Glob tools, scores KPI match by relevance, synthesises `key_lesson` from the Lessons fields) — at session open,
   scans `tuning/` for prior sessions matching the current objective. Returns either a structured
@@ -174,13 +176,10 @@ The agent presents the draft in chat, labeled `**Iteration N, pre-run review:**`
 On approval, the agent:
 
 1. Writes the iteration's pre-run fields to the session file — this must happen before the run starts. The file write is the enforcement mechanism for the predict-before-observing rule: predictions exist on disk before the result does.
-2. Runs `python .claude/agents/flight-runner/run.py` via Bash. Parses stdout as JSON:
-   - **On `completed`:** `{status, run_id}`.
-   - **On `failed`:** `{status, stage, run_id, error_summary, rig_state}`. → Session enters Failed state; see below.
-3. Runs `python .claude/agents/flight-analyser/run.py <run_id>` via Bash. Parses stdout as JSON:
-   - **On `completed`:** `{status, run_id, summary_md_path, headline_kpis}`.
-   - **On `failed`:** `{status, stage, partial_summary_path, error_summary, rig_state}`. → Session enters Failed state; see below.
-4. The parent does not see mpremote output, pull logs, or script progress (all on stderr). Only the parsed JSON from each script reaches the parent's context.
+2. Runs `python pipelines/flight-runner/run.py` via Bash. Parses the last stdout line as JSON:
+   - **On `completed`:** `{status, run_id, analysis}`, where `analysis` is `{status, run_id, summary_md_path, headline_kpis}`.
+   - **On `failed`:** `{status, stage, run_id, error_summary, rig_state}`, plus `analysis` (`{status, stage, partial_summary_path, error_summary}`) when stage is `analyse`. → Session enters Failed state; see below.
+3. The parent does not see mpremote output, pull logs, or script progress (all on stderr). Only the parsed JSON from each script reaches the parent's context.
 
 **Post-run draft (on `completed`).** The agent reads `analysis.md` directly from `analysis_md_path` — the headline KPI dict is for triage, but the analysis prose is the evidence base. The agent then re-invokes the history reader for updated context and fills:
 

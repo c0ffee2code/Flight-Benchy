@@ -4,7 +4,7 @@ Motor check -- arms all four motors, then spins each one alone and reports its e
 Confirms the GPIO -> ESC channel -> mount mapping after wiring changes. The
 mixer drives M1 and M3 together (one lever end) and M2 and M4 together (the
 other end): watch which end each motor pushes down and compare with that.
-Run via:  python -m mpremote connect COM7 run pipelines/flight-runner/scripts/motor_check.py
+Run via:  python pipelines/flight-runner/scripts/pico_run.py pipelines/flight-runner/scripts/motor_check.py
 Needs the motor driver deployed (deploy.py --full). Prints facts only; the
 operator judges the mapping.
 """

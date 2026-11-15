@@ -189,6 +189,9 @@ def main():
     manifest["exit_code"] = returncode
     write_manifest(folder, manifest)
     if timed_out:
+        # Killing mpremote leaves flight.py running on the Pico; a reset ends the DShot signal,
+        # and AM32 stops the motors at its signal-loss timeout
+        quiet_hard_reset()
         fail("run", run_id=session, error_summary=f"flight.py killed after {flight_timeout}s", rig_state="needs_human")
     if manifest["outcome"] is None:
         fail("run", run_id=session, error_summary=error_summary(console, returncode))
@@ -202,10 +205,19 @@ def main():
 
     r = subprocess.run([PYTHON, str(ANALYSER), session], capture_output=True, text=True)
     sys.stderr.write(r.stderr)
-    if r.returncode != 0:
+    try:
+        analysis = json.loads(r.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError):
         fail("analyse", run_id=session, error_summary=error_summary(r.stdout + r.stderr, r.returncode))
+    if r.returncode != 0 or analysis.get("status") != "completed":
+        # The analyser's own failure JSON (stage, partial_summary_path, ...) goes along unchanged
+        print(json.dumps({"status": "failed", "stage": "analyse", "run_id": session,
+                          "error_summary": analysis.get("error_summary", ""), "rig_state": "ok",
+                          "analysis": analysis}))
+        sys.exit(1)
 
-    print(json.dumps({"status": "completed", "run_id": session}))
+    # "analysis" is the analyser's own JSON result (summary_md_path, headline_kpis, ...)
+    print(json.dumps({"status": "completed", "run_id": session, "analysis": analysis}))
     sys.exit(0)
 
 

@@ -123,6 +123,9 @@ def deploy(full=False, session=None):
     if session is not None:
         total += 1
         ok += upload_session_name(session)
+    elif mpremote("fs", "rm", f":{SESSION_NAME_FILE}", timeout=10).returncode == 0:
+        # A flight must never reuse an earlier run's name: without one it refuses to start
+        print(f"  REMOVED  :{SESSION_NAME_FILE}")
     failed = total - ok
 
     print(f"\nUploaded {ok}, failed {failed}.")

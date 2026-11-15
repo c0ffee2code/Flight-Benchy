@@ -2,7 +2,7 @@
 Open-loop position reset -- drives the M1 end to the restrictor (resting position).
 
 Arms M1 alone, applies a fixed M1 throttle for RESET_DURATION_MS, then stops it.
-Run via:  python -m mpremote connect COM7 run pipelines/flight-runner/scripts/reset_position.py
+Run via:  python pipelines/flight-runner/scripts/pico_run.py pipelines/flight-runner/scripts/reset_position.py
 Needs the motor driver deployed (deploy.py --full). No SD card or encoder access -- open-loop only.
 
 The throttle values were set for the previous motors and ESCs and have not been
