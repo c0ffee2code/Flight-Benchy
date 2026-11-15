@@ -2,10 +2,14 @@
 pull_flights.py — move new flight runs from Pico SD card to test_runs/flights/
 
 Run from project root:
-  python pipelines/flight-runner/scripts/pull_flights.py [--erase]
+  python pipelines/flight-runner/scripts/pull_flights.py [--session NAME] [--erase]
 
 Pulls all new runs from the SD card and deletes them from the card after
-a successful byte-exact transfer. No confirmation prompt.
+a successful byte-exact transfer. No confirmation prompt. A run counts as
+pulled once its local folder has log.csv (run.py creates the folder with
+session.json before the flight).
+
+  --session NAME  Pull only this run (run.py passes the session it started).
 
   --erase  Also delete failed/ghost runs that remain on the SD card
                      after a failed transfer (e.g. empty folders, missing files).
@@ -15,6 +19,7 @@ script — do not run this during a live stabilisation session.
 """
 
 import base64
+import json
 import os
 import struct
 import subprocess
@@ -39,6 +44,10 @@ PYTHON = sys.executable  # use same interpreter that's running this script
 COM_PORT   = "COM7"
 REMOTE_DIR = "/sd/flights"
 LOCAL_DIR  = Path("test_runs/flights")
+
+REQUIRED_FILES = ('config.json', 'specification.json', 'log.bin')
+OPTIONAL_FILES = ('meta.txt', 'crash.log')   # meta.txt: device facts; crash.log: only after a failure
+MANIFEST_FILE  = 'session.json'
 
 # -- Pico-side SD mount boilerplate --------------------------------------------
 _SD_MOUNT = """\
@@ -69,7 +78,7 @@ def _transfer_script(flight_ids):
 import ubinascii
 try:
     for fid in {flight_ids!r}:
-        for fname in ('config.json', 'specification.json', 'log.bin'):
+        for fname in {REQUIRED_FILES + OPTIONAL_FILES!r}:
             path = '/sd/flights/' + fid + '/' + fname
             try:
                 size = os.stat(path)[6]
@@ -82,7 +91,8 @@ try:
                         print(ubinascii.b2a_base64(chunk).decode(), end='')
                 print('END_FILE ' + fid + '/' + fname)
             except OSError as e:
-                print('PICO_ERROR ' + fid + '/' + fname + ' ' + str(e))
+                if fname in {REQUIRED_FILES!r}:
+                    print('PICO_ERROR ' + fid + '/' + fname + ' ' + str(e))
 finally:
     os.umount('/sd')
 """
@@ -194,7 +204,31 @@ def list_remote():
 def list_local():
     if not LOCAL_DIR.exists():
         return set()
-    return {p.name for p in LOCAL_DIR.iterdir() if p.is_dir()}
+    return {p.name for p in LOCAL_DIR.iterdir() if p.is_dir() and (p / 'log.csv').exists()}
+
+
+def parse_meta(text):
+    """key=value lines -> dict (values stay strings, except integers)."""
+    meta = {}
+    for line in text.splitlines():
+        if '=' not in line:
+            continue
+        key, value = line.split('=', 1)
+        value = value.strip()
+        try:
+            value = int(value)
+        except ValueError:
+            pass
+        meta[key.strip()] = value
+    return meta
+
+
+def fold_device_meta(dest, meta_bytes):
+    """Put the Pico's meta.txt into session.json's "device" section (creating session.json if absent)."""
+    path = dest / MANIFEST_FILE
+    manifest = json.loads(path.read_text(encoding='utf-8')) if path.exists() else {'session': dest.name}
+    manifest['device'] = parse_meta(meta_bytes.decode('utf-8', errors='replace'))
+    path.write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
 
 
 def fetch(new_ids, transfer_timeout=120):
@@ -206,22 +240,28 @@ def fetch(new_ids, transfer_timeout=120):
     ok, failed = [], []
     for fid in new_ids:
         file_data = {}
-        for fname in ('config.json', 'specification.json', 'log.bin'):
+        complete = True
+        for fname in REQUIRED_FILES + OPTIONAL_FILES:
             key = f"{fid}/{fname}"
             data = files.get(key)
             if data is None:
-                print(f"  MISSING  {key}")
+                if fname in REQUIRED_FILES:
+                    print(f"  MISSING  {key}")
+                    complete = False
             elif len(data) != expected.get(key, -1):
                 print(f"  MISMATCH {key}: expected {expected[key]}B got {len(data)}B")
+                complete = False
             else:
                 file_data[fname] = data
 
-        if len(file_data) == 3:
+        if complete:
             dest = LOCAL_DIR / fid
             dest.mkdir(parents=True, exist_ok=True)
             for fname, data in file_data.items():
                 if fname == 'log.bin':
                     (dest / 'log.csv').write_text(_decode_log_bin(data), encoding='utf-8')
+                elif fname == 'meta.txt':
+                    fold_device_meta(dest, data)
                 else:
                     (dest / fname).write_bytes(data)
             ok.append(fid)
@@ -247,11 +287,21 @@ def delete_from_sd(ok_ids):
 
 def main():
     erase_leftovers = '--erase' in sys.argv
+    only_session = None
+    if '--session' in sys.argv:
+        i = sys.argv.index('--session')
+        if i + 1 >= len(sys.argv):
+            sys.exit("--session needs a name")
+        only_session = sys.argv[i + 1]
 
     print(f"Connecting to Pico on {COM_PORT} -- listing SD card...")
     remote = list_remote()
     local  = list_local()
     new_ids = sorted(set(remote) - local)
+    if only_session is not None:
+        if only_session not in remote:
+            sys.exit(f"Session {only_session} is not on the SD card.")
+        new_ids = [only_session]
 
     print(f"  SD card : {len(remote)} run(s)  |  local: {len(local)} run(s)")
 
