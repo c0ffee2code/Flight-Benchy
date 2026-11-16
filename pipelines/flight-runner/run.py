@@ -3,9 +3,11 @@ run.py -- one flight, orchestrated from the PC, end to end.
 
   python pipelines/flight-runner/run.py
 
-Steps: tests -> config check -> name the session -> deploy config + session name
+Steps: name the session and create its folder + session.json -> tests -> config
+check (on the PC, before anything reaches the Pico) -> deploy config + session name
 (hard reset) -> reset position -> hard reset -> flight (mpremote run, console teed
-to run.log) -> pull the session off the SD card -> analyse.
+to run.log) -> pull the session off the SD card -> analyse. A failure before the
+flight is recorded in session.json as start_failure, a failed pull as pull_failure.
 
 The Pico reports facts (console summary, meta.txt); the PC records them in
 test_runs/flights/<session>/session.json and judges. Prints one JSON line on
@@ -57,27 +59,6 @@ def fail(stage, run_id=None, error_summary="", rig_state="ok"):
         "rig_state": rig_state,
     }))
     sys.exit(1)
-
-
-def run_step(args, stage, timeout=None, run_id=None):
-    r = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
-    sys.stderr.write(r.stdout)
-    sys.stderr.write(r.stderr)
-    if r.returncode != 0:
-        fail(stage, run_id=run_id, error_summary=error_summary(r.stdout + r.stderr, r.returncode))
-    return r
-
-
-def require(config, *keys):
-    val = config
-    path = ".".join(keys)
-    for key in keys:
-        if not isinstance(val, dict) or key not in val:
-            fail("check_config", error_summary=f"{path} is missing from src/config.json")
-        val = val[key]
-    if val is None:
-        fail("check_config", error_summary=f"{path} is null in src/config.json")
-    return val
 
 
 def session_name(now):
@@ -143,20 +124,14 @@ def quiet_hard_reset():
 
 def main():
     os.chdir(ROOT)
-    config_path = ROOT / "src" / "config.json"
-    config_bytes = config_path.read_bytes()
-    config = json.loads(config_bytes)
-    duration_s = require(config, "session", "duration_s")
-    preallocate_bytes = config.get("bench", {}).get("telemetry", {}).get("preallocate_bytes", 0)
-    flight_timeout = int(duration_s) + FLIGHT_OVERHEAD_S + preallocate_bytes // SD_FILL_BYTES_PER_S
 
-    run_step([PYTHON, "-m", "pytest", "tests/", "-q", "--tb=short"], "tests")
-    run_step([PYTHON, str(SCRIPTS / "check_config.py")], "check_config")
-
+    # First step of every run: the session folder and its record, so that every later
+    # failure -- including a refused config -- is kept with the session it belongs to
     started = datetime.now()
     session = session_name(started)
     folder = FLIGHTS_DIR / session
     folder.mkdir(parents=True, exist_ok=False)
+    config_bytes = (ROOT / "src" / "config.json").read_bytes()
     commit, dirty = git_state()
     manifest = build_manifest(session, started, sys.argv, commit, dirty, config_bytes)
     write_manifest(folder, manifest)
@@ -166,18 +141,41 @@ def main():
         write_manifest(folder, manifest)
         fail(stage, run_id=session, error_summary=message, rig_state=rig_state)
 
+    def pc_step(args, stage):
+        r = subprocess.run(args, capture_output=True, text=True)
+        sys.stderr.write(r.stdout)
+        sys.stderr.write(r.stderr)
+        if r.returncode != 0:
+            start_failure(stage, error_summary(r.stdout + r.stderr, r.returncode))
+
+    pc_step([PYTHON, "-m", "pytest", "tests/", "-q", "--tb=short"], "tests")
+    # Validated on the PC before anything is loaded into the Pico
+    pc_step([PYTHON, str(SCRIPTS / "check_config.py")], "check_config")
+
+    config = json.loads(config_bytes)
+    duration_s = config["session"]["duration_s"]
+    preallocate_bytes = config["bench"]["telemetry"].get("preallocate_bytes", 0)
+    flight_timeout = int(duration_s) + FLIGHT_OVERHEAD_S + preallocate_bytes // SD_FILL_BYTES_PER_S
+
     if not quiet_deploy(full=False, session=session):
         start_failure("deploy", "config/session upload or reset failed")
 
-    r = subprocess.run(
-        [PYTHON, "-m", "mpremote", "connect", COM_PORT, "run", str(SCRIPTS / "reset_position.py")],
-        capture_output=True, text=True, timeout=RESET_POSITION_TIMEOUT_S,
-    )
+    try:
+        r = subprocess.run(
+            [PYTHON, "-m", "mpremote", "connect", COM_PORT, "run", str(SCRIPTS / "reset_position.py")],
+            capture_output=True, text=True, timeout=RESET_POSITION_TIMEOUT_S,
+        )
+    except subprocess.TimeoutExpired:
+        # The script may still be driving M1: a reset ends the DShot signal
+        quiet_hard_reset()
+        start_failure("reset", f"reset_position.py timed out after {RESET_POSITION_TIMEOUT_S}s",
+                      rig_state="needs_human")
     sys.stderr.write(r.stdout)
     sys.stderr.write(r.stderr)
-    if r.returncode != 0 or "Done" not in r.stdout:
-        start_failure("reset", error_summary(r.stdout + r.stderr, r.returncode) or "reset did not confirm Done",
-                      rig_state="needs_human")
+    if r.returncode != 0:
+        start_failure("reset", error_summary(r.stdout + r.stderr, r.returncode), rig_state="needs_human")
+    if "Done" not in r.stdout:
+        start_failure("reset", "reset_position.py exited 0 without confirming Done", rig_state="needs_human")
 
     # reset_position ran in the VM the flight would otherwise inherit
     if not quiet_hard_reset():
@@ -198,7 +196,15 @@ def main():
 
     # The SD session exists once the Pico printed "Session:"; a refusal before that leaves nothing to pull
     if "Session: " in console:
-        run_step([PYTHON, str(SCRIPTS / "pull_flights.py"), "--session", session], "pull", run_id=session)
+        r = subprocess.run([PYTHON, str(SCRIPTS / "pull_flights.py"), "--session", session],
+                           capture_output=True, text=True)
+        sys.stderr.write(r.stdout)
+        sys.stderr.write(r.stderr)
+        if r.returncode != 0 or not (folder / "log.csv").exists():
+            message = error_summary(r.stdout + r.stderr, r.returncode)
+            manifest["pull_failure"] = message
+            write_manifest(folder, manifest)
+            fail("pull", run_id=session, error_summary=message, rig_state="needs_human")
 
     if manifest["outcome"] != "completed":
         fail("run", run_id=session, error_summary=manifest["outcome"])

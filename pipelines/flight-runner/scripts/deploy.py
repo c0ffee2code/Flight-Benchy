@@ -48,12 +48,11 @@ SOURCE_FILES = [
     ("dependencies/DShot/driver/dshot_profiles.py",       "dshot_profiles.py"),
     # Application-side helpers from the DShot bench, used as they are
     ("dependencies/DShot/tests/bench/core1_runner.py",    "core1_runner.py"),
-    ("dependencies/DShot/tests/bench/decode_tally.py",    "decode_tally.py"),
     ("dependencies/DShot/tests/bench/wingman/main_pico/start_line.py", "start_line.py"),
 ]
 
 # Files earlier layouts left on the Pico. main.py in particular would auto-run after every reset.
-STALE_REMOTE_FILES = ["main.py", "ui.py", "motor_throttle_group.py", "pcf8523.py"]
+STALE_REMOTE_FILES = ["main.py", "ui.py", "motor_throttle_group.py", "pcf8523.py", "decode_tally.py"]
 
 CONFIG_FILES = [
     ("src/config.json",        "config.json"),

@@ -52,8 +52,11 @@ class SdSink:
             os.mkdir(_LOG_DIR)
         except OSError:
             pass  # already exists
-        self._run_dir = _LOG_DIR + "/" + session_name
-        os.mkdir(self._run_dir)
+        run_dir = _LOG_DIR + "/" + session_name
+        os.mkdir(run_dir)
+        # Recorded only once the folder is this run's own: a failed mkdir leaves no path,
+        # so nothing written on the way out (meta.txt, crash.log) can land in an earlier run
+        self._run_dir = run_dir
 
         with open("config.json", "rb") as src:
             cfg_bytes = src.read()
@@ -191,8 +194,12 @@ class TelemetryRecorder:
                gyro_x, gyro_acc, gyro_lag_ms,
                ang_err, ang_p, ang_i, ang_d, rate_sp,
                rate_err, rate_p, rate_i, rate_d, pid_out, m1, m2, m3, m4,
-               cap1, cap2, cap3, cap4):
-        """Pack and emit a binary record every sample_every-th call. Others are silently dropped."""
+               capture):
+        """Pack and emit a binary record every sample_every-th call. Others are silently dropped.
+
+        capture: motor index -> latest raw DShot capture or None (MotorGroup.raw_telemetry).
+        Called only for a record that is written, so dropped calls cost nothing for it.
+        """
         if dt_ms > self._max_dt_ms:
             self._max_dt_ms = dt_ms
         self._counter += 1
@@ -209,7 +216,7 @@ class TelemetryRecorder:
             ang_err, ang_p, ang_i, ang_d, rate_sp,
             rate_err, rate_p, rate_i, rate_d, pid_out,
             m1, m2, m3, m4, dt_ms, max_dt,
-            cap1, cap2, cap3, cap4)
+            capture(0) or 0, capture(1) or 0, capture(2) or 0, capture(3) or 0)
         self._sink.write_bytes(self._pack_buf)
 
     def write_crash_log(self, exc):

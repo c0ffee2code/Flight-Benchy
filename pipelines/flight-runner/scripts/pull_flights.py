@@ -359,6 +359,7 @@ def main():
             for fid in failed_ids:
                 print(f"  {fid}")
             print("  (re-run with --erase to delete them)")
+        sys.exit(f"Pull failed for {len(failed_ids)} run(s): {', '.join(failed_ids)}")
 
 
 if __name__ == '__main__':

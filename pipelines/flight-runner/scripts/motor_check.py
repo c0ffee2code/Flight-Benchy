@@ -33,10 +33,10 @@ def spin_one(group, runner, index):
         capture = group.raw_telemetry(index)
         if capture is not None and capture != last:
             last = capture
-            reply = group.decode_telemetry(index, capture)
             decoded += 1
-            if reply["crc_ok"] and not reply["not_running"]:
-                erpms.append(reply["erpm"])
+            erpm = motors.real_erpm(group, index, capture)
+            if erpm is not None:
+                erpms.append(erpm)
         utime.sleep_ms(SAMPLE_MS)
     group.set_all_throttles([0] * group.motor_count)
     return erpms, decoded

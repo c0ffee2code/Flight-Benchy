@@ -77,7 +77,7 @@ Test bench for learning flight control systems, built around a Raspberry Pi Pico
 │   │       └── i2c.py
 │   ├── DShot/           # Git submodule: github.com/c0ffee2code/DShot (driver + the DShot test bench)
 │   │   ├── driver/      # dshot_pio, motor_group, capture_mailbox, gcr_decode, dshot_profiles
-│   │   └── tests/bench/ # core1_runner, decode_tally, wingman/main_pico/start_line (used by this project)
+│   │   └── tests/bench/ # core1_runner, wingman/main_pico/start_line (used by this project)
 │   └── PCF8523/         # Git submodule: github.com/c0ffee2code/PCF8523
 │       └── src/pcf8523.py
 ├── .claude/
@@ -101,9 +101,9 @@ Test bench for learning flight control systems, built around a Raspberry Pi Pico
 └── specification/       # Hardware datasheets and reference docs
 ```
 
-**Deployment:** `deploy.py --full` uploads source and config to the Pico root (flat, except `core/`), removes stale files of earlier layouts, and hard-resets the Pico; without a flag it uploads config only. The file list is `SOURCE_FILES` in `pipelines/flight-runner/scripts/deploy.py`: `src/flight.py`, `src/motors.py`, `src/core/*`, `recorder.py`, `sdcard.py`, the AS5600 and BNO085 drivers, the DShot driver (`dshot_pio`, `motor_group`, `capture_mailbox`, `gcr_decode`, `dshot_profiles`) and three DShot bench helpers (`core1_runner`, `decode_tally`, `start_line`). There is no `main.py`: nothing runs at power-up.
+**Deployment:** `deploy.py --full` uploads source and config to the Pico root (flat, except `core/`), removes stale files of earlier layouts, and hard-resets the Pico; without a flag it uploads config only. The file list is `SOURCE_FILES` in `pipelines/flight-runner/scripts/deploy.py`: `src/flight.py`, `src/motors.py`, `src/core/*`, `recorder.py`, `sdcard.py`, the AS5600 and BNO085 drivers, the DShot driver (`dshot_pio`, `motor_group`, `capture_mailbox`, `gcr_decode`, `dshot_profiles`) and two DShot bench helpers (`core1_runner`, `start_line`). There is no `main.py`: nothing runs at power-up.
 
-**Running a flight:** `pipelines/flight-runner/run.py` (the run-flight skill), modelled on the DShot bench: the PC names the session, writes `session.json`, deploys config + `session_name.txt` (hard reset), resets position, hard-resets, runs `src/flight.py` with `mpremote run` (console teed to `run.log`), pulls that session and analyses it. The Pico reports facts (console `=== Summary ===` / `Outcome:` line, `meta.txt`); the PC judges.
+**Running a flight:** `pipelines/flight-runner/run.py` (the run-flight skill), modelled on the DShot bench: the PC names the session and creates its folder + `session.json` first, runs the tests, validates the config (refused here, before anything reaches the Pico), deploys config + `session_name.txt` (hard reset), resets position, hard-resets, runs `src/flight.py` with `mpremote run` (console teed to `run.log`), pulls that session and analyses it. The Pico reports facts (console `=== Summary ===` / `Outcome:` line, `meta.txt`); the PC judges.
 
 ## Architecture
 
@@ -128,7 +128,8 @@ Magnetic rotary encoder driver. Key function: `to_degrees(raw_angle, axis_center
 - `motor_group.py` (`MotorGroup`) - the driver's public API: arming (non-blocking, at least 2 s, then every bidirectional ESC must reply steadily), throttles (0 or 48-500; anything else raises), latest raw reply capture per motor, decode. It neither runs a loop nor stops motors.
 - `dshot_pio.py` - `BidirectionalDShot` per motor: TX state machine + the one above it as reply receiver. Layout: pairs (0,1), (2,3) in PIO0 and (4,5), (6,7) in PIO1.
 - `src/motors.py` - builds the four motors, runs `MotorGroup.update()` on Core 1 every 1045 us (`Core1Runner` from the DShot bench), arms with a timeout that reports per-motor reply status, and stops via `fast_stop` (throttle 0 through the live loop, stop the loop, then `deactivate()`). Every exit path of `flight.py` goes through it.
-- `flight.py` refuses a throttle range outside 48-500 before arming, and aborts through `FuseMotorSpin` when a motor commanded to spin reports no real eRPM for 2 s.
+- The throttle range must lie inside 48-500: `check_config.py` refuses a config on the PC before anything reaches the Pico (limits read from the driver source), and `flight.py` repeats the check before arming.
+- No motor spin fuse yet: a first in-loop version was removed as too costly (backlog: `ideas/IDEA-010-motor-spin-fuse.md`). The rule for a real eRPM lives in `motors.real_erpm()`.
 
 ### Standard Test Convention
 

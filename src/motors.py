@@ -90,20 +90,25 @@ def arm_group(group, runner):
     return utime.ticks_diff(utime.ticks_ms(), start)
 
 
-def wait_ms(runner, duration_ms, on_tick=None):
-    """Sleep duration_ms while watching the Core 1 loop for an error.
-
-    on_tick, when given, is called with ticks_ms every RUNNER_CHECK_MS (a fuse check).
-    """
+def wait_ms(runner, duration_ms):
+    """Sleep duration_ms while watching the Core 1 loop for an error."""
     start = utime.ticks_ms()
-    while True:
-        now = utime.ticks_ms()
-        if utime.ticks_diff(now, start) >= duration_ms:
-            return
+    while utime.ticks_diff(utime.ticks_ms(), start) < duration_ms:
         check_runner(runner)
-        if on_tick is not None:
-            on_tick(now)
         utime.sleep_ms(RUNNER_CHECK_MS)
+
+
+def real_erpm(group, index, capture):
+    """eRPM of one capture when it is a real reply, else None.
+
+    A real reply is CRC-valid and not AM32's "not running". A capture is not
+    proof that the ESC replied: a silent ESC lets the receiver capture the
+    driver's own frame, which can pass the CRC. Too slow for the control loop.
+    """
+    reply = group.decode_telemetry(index, capture)
+    if reply["crc_ok"] and not reply["not_running"]:
+        return reply["erpm"]
+    return None
 
 
 def stop_motors(group, runner):

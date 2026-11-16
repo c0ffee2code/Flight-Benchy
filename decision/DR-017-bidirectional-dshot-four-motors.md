@@ -53,8 +53,10 @@ because ending the signal then races the loop.
 
 ### 3. Throttle range is checked before anything is armed
 
-A config whose throttle range lies outside 48–500 is refused at startup, before the SD session and before arming. A
-throttle outside the range would otherwise raise in the middle of a flight. The current gains and throttle settings belong
+A config whose throttle range lies outside 48–500 is refused on the PC, before anything is loaded into the Pico: no
+deploy, no position reset, no motor turns. The PC reads the limits from the driver's source, so they are never copied.
+The Pico repeats the check before the SD session and before arming. A throttle outside the range would otherwise
+raise in the middle of a flight. The current gains and throttle settings belong
 to the old power train and exceed the ceiling, so flights are refused until they are retuned for the new motors. That is
 intended: retuning is a separate step that follows this migration.
 
@@ -64,19 +66,22 @@ Decoding a reply is too slow to do for four motors every control cycle. The Pico
 capture with every telemetry record. The PC decodes it with the driver's own decoder into one eRPM column per motor:
 empty for no valid reply, 0 for AM32's "not running". The analysis draws eRPM against commanded throttle per lever end.
 
-### 5. Spin fuse
+### 5. No spin fuse yet
 
-A motor commanded to spin must report a real eRPM — a CRC-valid reply other than "not running" — at least every 2 s,
-or the run aborts. The rule is the DShot bench's own. One motor's newest capture is decoded per check, in turn, so the
-cost of a check stays at one decode. The fuse runs from the idle settle onwards. Because a capture is not proof of a
-reply, the fuse catches a motor that reports "not running" or nothing usable; it does not catch every silent ESC.
+The DShot bench aborts when a motor commanded to spin reports no real eRPM for 2 s. A first port decoded one capture on
+every outer tick of the control loop. That puts a decode in the control cycle at 100 Hz, which is too much, and it was
+removed before any flight. What counts as a real eRPM stays in one place for the motor check and a future fuse. The fuse
+returns once the decode cost is measured and the first flights' eRPM columns show how often a healthy motor goes
+without a real reply (IDEA-010).
 
 ### 6. Runs orchestrated from the PC, as on the DShot bench
 
-The PC names each session (YYYY-MM-DD_hh-mm-ss) and records it in session.json before anything runs: command, git commit,
-dirty flag, config hash. It deploys the config and the session name, hard-resets the Pico (bidirectional captures read zero
+The PC names each session (YYYY-MM-DD_hh-mm-ss). Its first step is to create the session folder and session.json, with
+command, git commit, dirty flag and config hash, so that every later failure is kept with its session. Then it runs the
+tests and validates the config. It deploys the config and the session name, hard-resets the Pico (bidirectional captures read zero
 in a reused interpreter), resets the lever position, resets again, then starts the flight and waits for it to exit under
-a watchdog. The console is kept as run.log. Then it pulls that session by name and analyses it.
+a watchdog. The console is kept as run.log. Then it pulls that session by name and analyses it. A failure before the
+flight is recorded as start_failure, a failed pull as pull_failure.
 
 The Pico reports facts and decides nothing beyond whether the flight ran to its end: a console summary with one Outcome
 line, and meta.txt in the SD session (folded into session.json on the PC). The PC records the facts and judges. The RTC is
@@ -106,15 +111,16 @@ attached, it drives an unconnected pin.
 
 - No closed-loop flight is possible until the throttle and gain settings are retuned for the new motors.
 - Arming takes at least 2 s plus the reply gate, and an ESC reboot while arming adds several seconds.
-- Spin-fuse decodes add one decode to every outer-loop cycle on Core 0.
+- Until the spin fuse returns, a motor that stops replying mid-flight is not caught on the Pico; only the eRPM columns
+  show it afterwards.
 - SD writes on Core 0 are known, from the DShot bench, to spread the frame spacing of Core 1's loop. The lever bench writes
   telemetry throughout a flight. Whether that affects the ESC is not known; the wingman can measure it.
 
 ## Verification
 
-- PC tests: the throttle-range check; the PC record format matching the Pico's; eRPM decoding of not-running, running
+- PC tests: the throttle-range check and the PC-side config validation; the PC record format matching the Pico's; eRPM decoding of not-running, running
   and corrupt replies; a decoded CSV row carrying the eRPM columns.
 - Bench, in order: full deploy; motor check (all four arm and report real eRPM; the operator confirms which end each
-  motor pushes down); position reset; one run with the current config, which must be refused before arming and still
-  leave session.json and run.log with an aborted outcome.
+  motor pushes down); position reset; one run.py with the current config, which must be refused at check_config, before any
+  deploy, and still leave session.json with the start_failure.
 - Closed-loop flights follow the retuning.
