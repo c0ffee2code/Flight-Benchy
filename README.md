@@ -7,14 +7,16 @@ Test bench for learning flight control systems, built around a Raspberry Pi Pico
 - **Raspberry Pi Pico 2** — Main microcontroller (RP2350, dual-core)
 - **AS5600 Magnetic Encoder** — 12-bit absolute position at pivot (ground truth reference, ~0.088° resolution)
 - **BNO085 IMU** — 9-axis IMU with onboard sensor fusion; game rotation vector (GRV, 0x08) for outer angle loop, calibrated gyroscope (0x02) for inner rate loop
-- **2x Drone Motors + ESCs** — DShot600 protocol via PIO, mounted on opposite ends of lever
-- **Pimoroni Pico Display Pack** — Buttons + RGB LED only; LCD disconnected (see [DR-004](decision/DR-004-operator-interface.md))
-- **Adafruit Micro SD SPI Breakout** ([#4682](https://www.adafruit.com/product/4682)) + **Adafruit PCF8523 RTC Breakout** ([#5189](https://www.adafruit.com/product/5189)) — MicroSD + RTC for black box telemetry logging
+- **Skystar KM55A2 4-in-1 ESC (AM32 2.22)** — bidirectional DShot600 via PIO on GPIO 6-9, with per-motor eRPM replies (see [DR-017](decision/DR-017-bidirectional-dshot-four-motors.md))
+- **4x BETAFPV LAVA 1104 7200KV motors** with Gemfan 2218 three-blade props — two per lever end
+- **Adafruit Micro SD SPI Breakout** ([#4682](https://www.adafruit.com/product/4682)) — MicroSD for black box telemetry logging
+- **Adafruit PCF8523 RTC Breakout** ([#5189](https://www.adafruit.com/product/5189)) — on the I2C bus, no longer used by a flight (the PC names each session)
+- **Wingman** — a second Pico 2 from the [DShot](dependencies/DShot) test bench that records every DShot frame and reply on the wire; start line on GPIO 15, not yet part of a run
 - **Power Distribution Board** — Motor power supply
 
 ## Mechanical Setup
 
-Carbon fiber drone frame (10 g) on a 3D-printed PETG subframe (8 g) forming a swinging lever pivoting around a central axis. Motor shaft separation: **6.5 cm**. Frame has 4 motor mounts; currently 2 motors installed (one each end), 2 more planned. Two drone motors produce **downward** thrust (inverted for safety — bench can't fly off the desk). Differential thrust creates torque to control lever angle. Mechanical range is approximately ±50°.
+Carbon fiber drone frame (10 g) on a 3D-printed PETG subframe (8 g) forming a swinging lever pivoting around a central axis. Motor shaft separation: **6.5 cm**. Frame has 4 motor mounts, all in use: two motors per lever end (M1+M3 and M2+M4), driven as pairs. The motors produce **downward** thrust (inverted for safety — bench can't fly off the desk). Differential thrust creates torque to control lever angle. Mechanical range is approximately ±50°.
 
 **Previous frame (retired 2026-04):** 125 g aluminum profile + PLA parts, 18.5 cm motor separation. ~7× heavier, ~3× longer arm.
 
@@ -34,7 +36,7 @@ BNO085 sensor calibration (accel, gyro, magnetometer) and all-axes tare complete
 
 Timestamped CSV logging to SD card via SD card breakout + PCF8523 RTC breakout. Each run creates a folder (`/sd/flights/YYYY-MM-DD_hh-mm-ss/`) containing `log.csv` and `config.json` (raw copy of the deployed config — source of truth for analysis). `ticks_ms` provides precise row timing. See [DR-002](decision/DR-002-telemetry-logging.md).
 
-Motor pins reassigned from GPIO 4/5 → 6/7 → 10/11 (freeing GPIO 4/5 for PCF8523 RTC, then RGB LED pins).
+Motor pins reassigned from GPIO 4/5 → 6/7 → 10/11 (freeing GPIO 4/5 for PCF8523 RTC, then RGB LED pins), and later to GPIO 6-9 for the four-motor ESC once the Display Pack was removed (DR-017).
 
 ### M3: Mixer abstraction — DONE
 
@@ -56,7 +58,7 @@ See [DR-008](decision/DR-008-cascaded-pid.md) and [DR-010](decision/DR-010-grv-c
 
 ### Mechanical rebuild: aluminum lever → carbon fiber drone frame — DONE (2026-04-03)
 
-Replaced 125 g aluminum profile + PLA parts (18.5 cm arm) with a 10 g carbon fiber drone frame + 8 g PETG subframe (6.5 cm motor separation). ~7× mass reduction, ~3× shorter arm. Frame has 4 motor mounts; 2 installed, 2 more planned.
+Replaced 125 g aluminum profile + PLA parts (18.5 cm arm) with a 10 g carbon fiber drone frame + 8 g PETG subframe (6.5 cm motor separation). ~7× mass reduction, ~3× shorter arm. Frame has 4 motor mounts; 2 installed at the time (all 4 in use since the move to the 4-in-1 ESC, DR-017).
 
 First post-rebuild test run (2026-04-03): MAE=30.09°, Pearson r=−0.87 (inverted tracking). Root cause: IMU axis reorientation with new frame. AXIS_CENTER recalibrated to 275.
 
@@ -108,6 +110,20 @@ See `decision/DR-008-cascaded-pid.md` Amendment 2026-05-14 and `tuning/2026-05-1
 
 **Depends on:** mechanical rebuild, M4.
 
+### Bidirectional DShot, four motors, PC-orchestrated runs — IN PROGRESS (2026-11-15)
+
+The bench moves to the [DShot](dependencies/DShot) test bench's power train: a KM55A2 4-in-1 ESC on AM32 2.22 driving four 1104 motors (two per lever end) with bidirectional DShot600.
+- **Motors.** The driver's command loop runs on Core 1. Arming waits until every ESC replies. Every exit path stops the motors by sending throttle 0 before ending the signal.
+- **Telemetry.** Each motor's raw reply is logged and decoded to eRPM on the PC.
+- **Display Pack removed.** Runs are started and judged from the PC, as on the DShot bench:
+  - the PC names the session and records it in `session.json`;
+  - it validates the config before anything reaches the Pico;
+  - it pulls the session and analyses it.
+
+Code done; bench verification and retuning for the new motors are pending. The throttle settings of the old power train lie outside the driver's 48-500 range and are refused until retuned. A spin fuse (abort on a motor that stops replying) is in the backlog ([IDEA-010](ideas/IDEA-010-motor-spin-fuse.md)). See [DR-017](decision/DR-017-bidirectional-dshot-four-motors.md).
+
+**Depends on:** retuning throttle range and gains on the new power train.
+
 ### M5: Multi-axis control
 
 Add roll and/or yaw axes. Requires either mechanical modifications to the bench or moving to an actual drone frame.
@@ -118,7 +134,7 @@ Add roll and/or yaw axes. Requires either mechanical modifications to the bench 
 
 ### BNO085 intermittent I2C EIO crash
 
-Rare `OSError: [Errno 5] EIO` on `imu.update_sensors()` during a run. First captured 2026-02-23 (`ticks_ms=163752`, ~2 min 44 s into run). Likely cause: BNO085 internal firmware assert or watchdog reset leaving the I2C bus in an inconsistent state. Crash log written to `/crash.log` on onboard flash. Needs dedicated uptime / stability test runs to reproduce reliably before a fix is designed.
+Rare `OSError: [Errno 5] EIO` on `imu.update_sensors()` during a run. First captured 2026-02-23 (`ticks_ms=163752`, ~2 min 44 s into run). Likely cause: BNO085 internal firmware assert or watchdog reset leaving the I2C bus in an inconsistent state. The traceback is written to `crash.log` in the run's SD session folder, and the run's outcome line names the error. Needs dedicated uptime / stability test runs to reproduce reliably before a fix is designed.
 
 ### ~~Rate PID D-term: switch to measurement derivative before enabling~~ — FIXED
 
@@ -137,9 +153,9 @@ Actuator nonlinearity compensation (per-motor thrust curve inversion) remains a 
 
 The symptom this item described — post-disturbance overshoot from I-term accumulation — was the root cause of the bimodal slow-settle mode. Resolved by reducing `iterm_limit` from 100 to 5, which caps approach-phase accumulation at ≤5 deg/s without freezing integration. Hold I-term equilibrium (1–3 deg/s) is well within the new limit. No code change required. See `tuning/2026-05-14-reduce-oscillation-hold-60s.md`.
 
-### Telemetry not flushed on crash
+### ~~Telemetry not flushed on crash~~ — FIXED
 
-When an unhandled exception exits the control loop, `disarm()` is never reached and `telemetry.end_session()` is not called. The SD file is left open/unflushed; the last buffered rows may be lost. Fix: call `end_session()` from the crash path in `main()`, guarded so it does not raise if telemetry was never initialised.
+`flight.py` closes the SD session in its `finally` block on every exit path, after stopping the motors; each cleanup step is guarded on its own, so one that fails does not skip the rest. A crash leaves `crash.log` and `meta.txt` (with the outcome) in the session folder.
 
 ## Test Bench vs Real Drone
 
@@ -148,53 +164,42 @@ See [DR-001, "Test Bench vs Real Drone" section](decision/DR-001-pid-lever-stabi
 ## Project Structure
 
 ```
-├── src/                 # Authored flight control source (deployed to Pico)
-│   ├── main.py          # Entry point — runs on boot
-│   ├── pid.py           # PID controller with anti-windup and term introspection
-│   ├── mixer.py         # LeverMixer — differential thrust for 2-motor lever
-│   ├── ui.py            # Operator interface — buttons + RGB LED
+├── src/                     # Flight control source (deployed to the Pico)
+│   ├── flight.py            # Entry point, run from the PC: control loop, fuses, outcome report
+│   ├── motors.py            # Four bidirectional DShot motors: build, arm, stop
+│   ├── core/                # Hardware-free control logic (unit-tested on the PC)
+│   │   ├── control.py       # ControlCore: cascaded PID, signs, feedforward, config checks
+│   │   ├── pid.py           # PID controller with anti-windup and term introspection
+│   │   └── mixer.py         # LeverMixer: differential thrust, M3 follows M1, M4 follows M2
+│   ├── config.json          # Active configuration
+│   ├── specification.json   # KPI acceptance thresholds
 │   └── telemetry/
-│       ├── recorder.py  # TelemetryRecorder, SdSink
-│       └── sdcard.py    # SD card SPI driver (micropython-lib, with stop bit fix)
-├── dependencies/
-│   ├── AS5600/          # Git submodule: github.com/c0ffee2code/AS5600
-│   ├── BNO085/          # Git submodule: github.com/c0ffee2code/BNO085
-│   ├── DShot/           # Git submodule: github.com/c0ffee2code/DShot
-│   └── PCF8523/         # Git submodule: github.com/c0ffee2code/PCF8523
-├── .claude/
-│   └── skills/
-│       └── analyse-flight/   # Analysis pipeline for a single flight run
-│           ├── scripts/
-│           │   ├── smoke.py           # Validate run folder before analysis
-│           │   ├── plots.py           # Generate all diagnostic figures
-│           │   ├── score_flight.py    # KPI pass/fail gate
-│           │   └── profile_flight.py  # Deep-dive statistical profile
-│           └── templates/
-│               └── flight_analysis.md # Structured report template
-├── tools/               # Pico utilities (upload to Pico, not used on desktop)
-│   └── tare_and_measure.py  # IMU tare calibration with before/after comparison
-├── test_runs/           # Copied run folders from SD card for offline analysis
-├── decision/            # Architecture Decision Records
-└── resources/           # Datasheets, protocol docs
+│       ├── recorder.py      # TelemetryRecorder, SdSink
+│       └── sdcard.py        # SD card SPI driver (micropython-lib, with stop bit fix)
+├── pipelines/
+│   ├── flight-runner/       # run.py: one flight end to end; scripts/: deploy, check_config,
+│   │                        #   pull_flights, pico_run, reset_position, motor_check
+│   └── flight-analyser/     # run.py: gate -> plots -> verdict -> diagnose -> report
+├── dependencies/            # Git submodules: AS5600, BNO085, DShot (driver + DShot test bench), PCF8523
+├── tests/                   # PC unit tests (pytest)
+├── tools/                   # Pico utilities: tare.py (IMU tare), clear_sd.py
+├── test_runs/flights/       # One folder per run: session.json, run.log, config, log.csv, analysis/
+├── tuning/                  # Tuning session logs
+├── ideas/                   # IDEA-NNN improvement proposals
+├── decision/                # Decision Records (DR-001 to DR-017)
+└── specification/           # Datasheets and reference material
 ```
 
-## Deployment
+## Deployment and Running
 
 Clone with submodules:
 ```bash
 git clone --recurse-submodules <repo-url>
 ```
 
-Upload to Pico root (flat structure — no subdirectories on Pico):
-- `src/main.py`
-- `src/pid.py`
-- `src/mixer.py`
-- `src/ui.py`
-- `src/telemetry/recorder.py` (as `recorder.py`)
-- `src/telemetry/sdcard.py` (as `sdcard.py`)
-- `dependencies/AS5600/driver/as5600.py`
-- `dependencies/BNO085/driver/bno08x.py` + `dependencies/BNO085/driver/i2c.py`
-- `dependencies/DShot/driver/dshot_pio.py` + `dependencies/DShot/driver/motor_throttle_group.py`
+- **Deploy:** `python pipelines/flight-runner/scripts/deploy.py --full` uploads the source, the drivers and the config to the Pico, then hard-resets it. Without `--full` it uploads the config only. The file list lives in `deploy.py`.
+- **Run a flight:** `python pipelines/flight-runner/run.py`. It names the session, validates the config, deploys it, resets the lever position, runs the flight, pulls the telemetry and analyses it. Its result is one JSON line.
+- **Check the motors:** `python pipelines/flight-runner/scripts/pico_run.py pipelines/flight-runner/scripts/motor_check.py`. It spins each motor alone and reports its eRPM.
 
 ## License
 

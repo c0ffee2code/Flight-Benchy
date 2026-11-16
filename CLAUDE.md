@@ -6,11 +6,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Test bench for learning flight control systems, built around a Raspberry Pi Pico 2. The goal is to experiment with sensor fusion, control loops, and motor control in a controlled single-axis environment before applying concepts to real drones.
 
-**Mechanical Setup:** Carbon fiber drone frame (10 g) + PETG subframe (8 g) forming a swinging lever. Motor shaft separation 6.5 cm. 4 motor mounts, 2 installed (one each end), 2 more planned. Previous frame: 125 g aluminum + PLA, 18.5 cm arm (retired 2026-04-03). Two drone motors with ESCs provide differential thrust for attitude control. A power distribution board supplies the motors.
+**Mechanical Setup:** Carbon fiber drone frame (10 g) + PETG subframe (8 g) forming a swinging lever. Motor shaft separation 6.5 cm. 4 motor mounts, all 4 installed: two motors per lever end (M1+M3, M2+M4) on one 4-in-1 ESC provide differential thrust for attitude control (DR-017). Previous frame: 125 g aluminum + PLA, 18.5 cm arm (retired 2026-04-03). A power distribution board supplies the motors.
 
 **Sensor Strategy:**
 - **AS5600 magnetic encoder** at the rotation center serves as ground truth reference due to its high precision (~0.09°) and near-instant position output
-- **BNO085 IMU** provides the sensor input that a real flight controller would use. Two concurrent reports are enabled: **GRV** (game rotation vector, 0x08, 50 Hz) for the outer angle loop — drift-free via gyro+accel fusion; **calibrated gyroscope** (0x02, 200 Hz) for the inner rate loop — bias-compensated, ~1–2ms latency. See DR-010.
+- **BNO085 IMU** provides the sensor input that a real flight controller would use. Two concurrent reports are enabled: **GRV** (game rotation vector, 0x08) for the outer angle loop — drift-free via gyro+accel fusion; **calibrated gyroscope** (0x02) for the inner rate loop — bias-compensated, ~1–2ms latency. Rates come from `vehicle.loops.{angle|rate}.frequency_hz` in config.json (currently 100 Hz and 300 Hz). See DR-010.
 
 ## Development Approach
 
@@ -26,7 +26,7 @@ Test bench for learning flight control systems, built around a Raspberry Pi Pico
 
 **Tolerance-band tightening (2026-05-18 to 2026-05-30)** — Session `2026-05-18-tolerance-band-9deg.md` (Abandoned). Objective: demonstrate all KPIs pass at ±9° band. Config improved: `angle_kp` 3.0→3.5, `angle_ki` 0.05→0.10 — produced 3 clean passes (T->SP 3.7–4.6s, hold 101–117s, HoldMAE 1.0–2.7°). Confirmation abandoned after 9 consecutive failures revealed root cause: wire harness state (no slip ring) shifts mechanical equilibrium each reset, changing IMU-ENC bias. Passes require IMU-ENC bias < −1.45°; failures occur above this threshold. ±9° is achievable but not reliably demonstrable until wire management or IDEA-003 (fixed-frame IMU noise measurement) resolves the mechanical variability. GRV@100Hz showed promising enc_range consistency but experiment was confounded. `specification.json tolerance_deg` reverted to 10.0.
 
-**Current focus:** migration to bidirectional DShot with four motors (DR-017, branch `feature/bidir-dshot-4-motors`): code done, bench verification pending (deploy, motor check, position reset, refused-config run). Next: retune throttle range and gains for the new power train -- the current `vehicle.motor` values (base 600, max 900) and rate `output_limit=300` belong to the old motors and are refused by the 48-500 range check, so no closed-loop flight runs until then. Previous focus (IDEA-003, IMU-ENC bias across re-mounts) resumes after retuning; the gains and baselines below are for the old power train.
+**Current focus:** migration to bidirectional DShot with four motors (DR-017, branch `feature/bidir-dshot-4-motors`): code done, bench verification pending (deploy, motor check, position reset, refused-config run). Next: retune throttle range and gains for the new power train -- the current `vehicle.motor` values (base 600, max 900) and rate `output_limit=300` belong to the old motors and are refused by `check_config.py` (48-500 range) before anything reaches the Pico, so no closed-loop flight runs until then. Previous focus (IDEA-003, IMU-ENC bias across re-mounts) resumes after retuning; the gains and baselines below are for the old power train.
 
 **Roadmap (see README.md for full details):**
 - M5: Multi-axis control (depends on hardware evolution)
@@ -61,7 +61,8 @@ Test bench for learning flight control systems, built around a Raspberry Pi Pico
 ├── pipelines/
 │   ├── flight-runner/   # Deploy and run scripts (COM7)
 │   │   ├── run.py
-│   │   └── scripts/     # deploy.py, pull_flights.py, reset_position.py, motor_check.py, check_config.py
+│   │   └── scripts/     # deploy.py, check_config.py, pull_flights.py, pico_run.py (reset + run),
+│   │                    #   reset_position.py, motor_check.py
 │   └── flight-analyser/ # Post-flight analysis pipeline
 │       ├── run.py       # Orchestrator: gate -> plots -> verdict -> diagnose -> report
 │       ├── scripts/     # gate.py, plots.py, verdict.py, diagnose.py, report.py,
@@ -72,7 +73,7 @@ Test bench for learning flight control systems, built around a Raspberry Pi Pico
 │   ├── AS5600/          # Git submodule: github.com/c0ffee2code/AS5600
 │   │   └── driver/as5600.py
 │   ├── BNO085/          # Git submodule: github.com/c0ffee2code/BNO085
-│   │   └── driver/
+│   │   └── src/
 │   │       ├── bno08x.py
 │   │       └── i2c.py
 │   ├── DShot/           # Git submodule: github.com/c0ffee2code/DShot (driver + the DShot test bench)
@@ -84,8 +85,9 @@ Test bench for learning flight control systems, built around a Raspberry Pi Pico
 │   ├── commands/        # Skill trigger files (analyse-flight, deploy, run-flight, etc.)
 │   └── skills/
 │       └── tune-config/ # Skill: structured PID tuning sessions with iteration tracking
-├── tools/               # Pico utilities (upload to Pico, not used on desktop)
-│   └── tare.py          # IMU tare calibration with before/after comparison
+├── tools/               # Pico utilities (run on the Pico with mpremote)
+│   ├── tare.py          # IMU tare calibration with before/after comparison
+│   └── clear_sd.py      # Wipe the SD card's flights directory
 ├── test_runs/           # Copied run folders from SD card for analysis
 │   └── flights/
 │       └── YYYY-MM-DD_hh-mm-ss/  # One folder per run
@@ -97,7 +99,7 @@ Test bench for learning flight control systems, built around a Raspberry Pi Pico
 │           └── analysis/          # Generated by flight-analyser pipeline
 ├── tuning/              # Structured tuning session logs (produced by tune-config skill)
 ├── ideas/               # IDEA-NNN improvement proposals
-├── decision/            # Decision Records (DR-001 through DR-015+)
+├── decision/            # Decision Records (DR-001 through DR-017)
 └── specification/       # Hardware datasheets and reference docs
 ```
 
@@ -174,7 +176,7 @@ The thrust direction and this mapping must be re-confirmed on the four-motor pow
 - **Positive encoder angle** → M1 side is lower, M2 side is higher
 - **Negative encoder angle** → M2 side is lower, M1 side is higher
 - To correct M1 being low (positive angle): increase M2 throttle → M2 pushes down → lever pivots → M1 rises
-- The error computation in `flight.py` (`feedforward_roll = setpoint_roll_deg - (imu_roll + gyro_x * lead_s)`) implements this correctly; at setpoint=0° this reduces to `-(imu_roll + ...)`
+- The error computation in `src/core/control.py` (`feedforward_roll = (imu_roll + ff_sign * gyro_x * lead_s) - setpoint`, with `lead_s` = measured GRV lag + `feedforward.actuator_lag_ms`, then `ang_err = err_sign * feedforward_roll`) implements this; the signs come from `vehicle.signs` in config.json (DR-006)
 
 ## Key Constants
 
