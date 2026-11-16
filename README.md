@@ -20,6 +20,80 @@ Carbon fiber drone frame (10 g) on a 3D-printed PETG subframe (8 g) forming a sw
 
 **Previous frame (retired 2026-04):** 125 g aluminum profile + PLA parts, 18.5 cm motor separation. ~7× heavier, ~3× longer arm.
 
+### Sign convention
+
+Thrust pushes the motor's end **down**. Every angle in code, config and telemetry is in encoder convention:
+
+| Motor | GPIO | Lever end | Encoder angle with that end at the restrictor |
+|-------|------|-----------|-----------------------------------------------|
+| M1    | 6    | M1 end    | positive (`bench.start_angle_deg` in config.json) |
+| M2    | 7    | M2 end    | negative |
+| M3    | 8    | M1 end    | follows M1 |
+| M4    | 9    | M2 end    | follows M2 |
+
+- Positive angle: M1 end lower. Negative angle: M2 end lower.
+- To raise a low M1 end, give M2 (and M4) more throttle.
+- Sensor signs are set in `bench.sensor_orientation` (`encoder_invert`, `imu_invert`; the latter covers roll and gyro, the same physical axis). Control-law signs are set in `vehicle.signs`. There are no hardcoded negations.
+- After any mechanical reassembly, the signs and the motor-to-end mapping are re-checked before a closed-loop flight (the motor check spins each motor alone).
+
+### Pin assignments
+
+| GPIO | Function |
+|------|----------|
+| 0, 1 | I2C bus 0 SDA, SCL: AS5600 (`0x36`), BNO085 (`0x4A`), PCF8523 RTC (`0x68`, unused by a flight) |
+| 2, 3 | BNO085 reset, interrupt |
+| 6-9 | Motors 1-4 DShot (ESC channels 1-4) |
+| 15 | Wingman start line: high from just before arming until the motors are stopped |
+| 16-19 | SD card on SPI0: MISO, CS, SCK, MOSI |
+
+The constants are in `src/flight.py` (I2C, IMU, SD), `src/motors.py` (motors) and the DShot bench's `start_line.py` (GPIO 15).
+
+## Architecture
+
+- **Control (`src/core/`, hardware-free, unit-tested on the PC).** `ControlCore` runs a cascaded PID:
+  - The outer angle loop runs on the BNO085 game rotation vector. A feedforward term predicts the current angle from the measured report lag plus a fixed actuator lag (DR-006).
+  - The inner rate loop runs on the calibrated gyroscope. Its rates come from `vehicle.loops.{angle|rate}.frequency_hz` (DR-008, DR-010).
+  - `LeverMixer` turns the output into differential thrust: M3 gets M1's command, M4 gets M2's.
+- **Flight (`src/flight.py`).** The inner loop runs on IMU data delivery: no new gyro sample, no cycle. Fuses abort a run on IMU staleness, a control direction that diverges under saturation, and incoherent gyro/encoder signs. The AS5600 is read for telemetry only.
+- **Motors (`src/motors.py`, DShot driver in `dependencies/DShot`).**
+  - Four bidirectional DShot600 motors use PIO state-machine pairs (0,1), (2,3) in PIO0 and (4,5), (6,7) in PIO1.
+  - The driver's `update()` runs on Core 1 every 1045 µs.
+  - Arming takes at least 2 s and completes only when every ESC replies.
+  - Throttle is 0 or 48-500.
+  - Every exit sends throttle 0 through the live loop before the signal ends (DR-017).
+- **Telemetry (`src/telemetry/`, DR-002, DR-016).** Binary records (`_RECORD_FMT` in `recorder.py`, 112 bytes) go to a pre-allocated file on the SD card; time-gated GC keeps the loop's timing even. Each record ends with every motor's latest raw DShot reply, decoded to eRPM on the PC.
+- **Runs (`pipelines/flight-runner/`, DR-017).** The PC does the whole run, after the DShot test bench's model:
+  - names the session and creates its folder and `session.json`;
+  - runs the tests and validates the config;
+  - deploys config + session name and resets the lever;
+  - runs the flight and pulls the session;
+  - runs the analysis (`pipelines/flight-analyser/`: gate -> plots -> invariants -> verdict -> diagnose -> report).
+
+  The Pico reports facts; the PC judges.
+
+### Standard run
+
+Each run starts with the **M1 end down** on the restrictor. The controller lifts the lever into the tolerance band around the setpoint (`specification.json`, `tolerance_deg`) and holds it there. The KPIs and their pass/good/excellent thresholds are in `specification.json` (DR-015). Re-tare the IMU at the start of each session with the precision jig and bubble level (residual ~0.10°).
+
+### Session folders and config
+
+A run's SD folder `/sd/flights/<session>/` is named by the PC (`session_name.txt`) and holds:
+- raw copies of `config.json` and `specification.json`;
+- the telemetry log: `log.tmp` while the run is recording, `log.bin` after a clean close;
+- `meta.txt` (outcome and device facts);
+- `crash.log`, written only after a failure.
+
+`pull_flights.py` copies it to `test_runs/flights/<session>/`:
+- it decodes `log.bin` to `log.csv`, including `ERPM_M1..M4`;
+- it folds `meta.txt` into `session.json`.
+
+`run.py` adds `run.log`, the Pico's console. The analysis lands in `analysis/`.
+
+`config.json` is the single source of truth, uploaded before each run and copied raw into the run folder. It has three sections:
+- `session`: `duration_s`, `setpoint`;
+- `vehicle`: `loops`, `motor`, `feedforward`, `signs`;
+- `bench`: `encoder`, `sensor_orientation`, `telemetry`, `start_angle_deg`.
+
 ## Roadmap
 
 ### M1: Single-axis PID with encoder — DONE
@@ -109,6 +183,15 @@ A bimodal settling mode was present in ~1/3 of runs: the lever reached setpoint 
 See `decision/DR-008-cascaded-pid.md` Amendment 2026-05-14 and `tuning/2026-05-14-reduce-oscillation-hold-60s.md`.
 
 **Depends on:** mechanical rebuild, M4.
+
+### Tolerance band ±9° — ABANDONED (2026-05-18 to 2026-05-30)
+
+The goal was every KPI passing at a ±9° band.
+- `angle_kp` 3.0→3.5 and `angle_ki` 0.05→0.10 produced three clean passes (T→SP 3.7–4.6 s, hold 101–117 s, HoldMAE 1.0–2.7°).
+- Confirmation then failed nine times in a row. The wire harness (no slip ring) shifts the mechanical equilibrium at each reset, which changes the IMU-encoder bias. Runs passed only with that bias below −1.45°.
+- `tolerance_deg` went back to 10. Measuring IMU against encoder across re-mounts ([IDEA-003](ideas/IDEA-003-fixed-frame-imu-noise-floor.md)) is the next step there.
+
+A later `angle_kd` sweep (0.5→0.7, 2026-05-31) settled on 0.65. See `tuning/2026-05-18-tolerance-band-9deg.md`.
 
 ### Bidirectional DShot, four motors, PC-orchestrated runs — IN PROGRESS (2026-11-15)
 
