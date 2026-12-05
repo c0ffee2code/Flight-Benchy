@@ -45,20 +45,21 @@
       "ff_sign":    -1,
       "err_sign":    1,
       "mixer_sign":  1
-    }
-  },
-  "bench": {
-    "start_angle_deg": 51.0,
-    "encoder": {
-      "axis_center": 2374
     },
     "sensor_orientation": {
-      "encoder_invert": true,
       "imu_invert": false
     },
     "telemetry": {
       "sample_every": 20,
       "preallocate_bytes": 1048576
+    }
+  },
+  "bench": {
+    "start_angle_deg": 51.0,
+    "encoder": {
+      "axis_center": 2374,
+      "invert": true,
+      "sample_hz": 200
     }
   }
 }

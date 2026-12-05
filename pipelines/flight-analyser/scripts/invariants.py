@@ -20,6 +20,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent))
+import bench_contracts  # noqa: E402
 from configuration_loader import load_configuration  # noqa: E402
 from flight_data_loader import (  # noqa: E402
     load_flight,
@@ -69,24 +70,9 @@ def _skip(name, threshold, detail):
 # Math helpers
 # ---------------------------------------------------------------------------
 
-def _smooth(x, window=3):
-    k = np.ones(window) / window
-    return np.convolve(x, k, mode='same')
-
-
-def _central_diff(values, times):
-    d = np.empty_like(values)
-    d[1:-1] = (values[2:] - values[:-2]) / (times[2:] - times[:-2])
-    d[0]    = (values[1]  - values[0])   / (times[1]  - times[0])
-    d[-1]   = (values[-1] - values[-2])  / (times[-1] - times[-2])
-    return d
-
-
-def _pearson(a, b):
-    if len(a) < 2:
-        return float("nan")
-    v = float(np.corrcoef(a, b)[0, 1])
-    return v if np.isfinite(v) else float("nan")
+_smooth       = bench_contracts.smooth
+_central_diff = bench_contracts.central_diff
+_pearson      = bench_contracts.pearson
 
 
 def _rms(a):
@@ -99,48 +85,40 @@ def _rms(a):
 
 def _check_imu_enc_position_agreement(fd):
     """IMU-encoder position agreement (FAIL)."""
-    c = _pearson(fd.imu_roll, fd.enc_roll)
-    threshold = "> +0.95"
+    c = bench_contracts.position_agreement(fd.imu_roll, fd.enc_roll)
+    threshold = f"> +{bench_contracts.POSITION_AGREEMENT_MIN}"
     if np.isnan(c):
         return _skip("imu-enc-position-agreement", threshold,
                      "Zero variance -- could not compute.")
-    if c <= 0.95:
+    if c <= bench_contracts.POSITION_AGREEMENT_MIN:
         return _fail("imu-enc-position-agreement", c, threshold,
-                     f"corr={c:+.3f}; expect > +0.95. "
-                     f"Check imu_invert or encoder_invert in config.")
+                     f"corr={c:+.3f}; expect {threshold}. "
+                     f"Check vehicle.sensor_orientation.imu_invert or bench.encoder.invert in config.")
     return _pass("imu-enc-position-agreement", c, threshold)
 
 
 def _check_gyro_rate_sign(fd):
     """Gyro rate sign contract (FAIL). Contract: gyro_x = -phi_dot."""
-    times = fd.t_ms / 1000.0
-    # Do not smooth before differentiating here: np.convolve zero-pads boundaries,
-    # creating spurious velocity spikes at run edges that corrupt the correlation.
-    # Signal SNR (~20:1 at 76ms sample interval) is sufficient without smoothing.
-    denc  = _central_diff(fd.enc_roll, times)
-    c     = _pearson(fd.gyro_x, denc)
-    threshold = "< -0.4"
+    c = bench_contracts.gyro_rate_sign(fd.gyro_x, fd.enc_roll, fd.t_ms / 1000.0)
+    threshold = f"< {bench_contracts.GYRO_RATE_SIGN_MAX}"
     if np.isnan(c):
         return _skip("gyro-rate-sign", threshold, "Could not compute correlation.")
-    if c >= -0.4:
+    if c >= bench_contracts.GYRO_RATE_SIGN_MAX:
         return _fail("gyro-rate-sign", c, threshold,
-                     f"corr={c:+.3f}; expect < -0.4. Contract: gyro_x = -phi_dot. "
-                     f"Check imu_invert, encoder_invert, or gyro negation in flight.py.")
+                     f"corr={c:+.3f}; expect {threshold}. Contract: gyro_x = -phi_dot. "
+                     f"Check vehicle.sensor_orientation.imu_invert, bench.encoder.invert or vehicle.signs.gyro_sign.")
     return _pass("gyro-rate-sign", c, threshold)
 
 
 def _check_imu_enc_rate_agreement(fd):
     """IMU-encoder rate agreement (FAIL)."""
-    times = fd.t_ms / 1000.0
-    dimu  = _central_diff(_smooth(fd.imu_roll), times)
-    denc  = _central_diff(_smooth(fd.enc_roll), times)
-    c     = _pearson(dimu, denc)
-    threshold = "> +0.5"
+    c = bench_contracts.rate_agreement(fd.imu_roll, fd.enc_roll, fd.t_ms / 1000.0)
+    threshold = f"> +{bench_contracts.RATE_AGREEMENT_MIN}"
     if np.isnan(c):
         return _skip("imu-enc-rate-agreement", threshold, "Could not compute correlation.")
-    if c <= 0.5:
+    if c <= bench_contracts.RATE_AGREEMENT_MIN:
         return _fail("imu-enc-rate-agreement", c, threshold,
-                     f"corr={c:+.3f}; expect > +0.5. IMU rate diverges from encoder rate.")
+                     f"corr={c:+.3f}; expect {threshold}. IMU rate diverges from encoder rate.")
     return _pass("imu-enc-rate-agreement", c, threshold)
 
 

@@ -1,12 +1,11 @@
 """
 Motor check -- arms all four motors, then spins each one alone and reports its eRPM.
 
-Confirms the GPIO -> ESC channel -> mount mapping after wiring changes. The
-mixer drives M1 and M3 together (one lever end) and M2 and M4 together (the
-other end): watch which end each motor pushes down and compare with that.
+Confirms that every ESC answers with a real eRPM after wiring changes. Which
+lever end each motor pushes down is checked from the encoder by the preflight
+sweep (preflight_sweep.py / preflight_check.py).
 Run via:  python pipelines/flight-runner/scripts/pico_run.py pipelines/flight-runner/scripts/motor_check.py
-Needs the motor driver deployed (deploy.py --full). Prints facts only; the
-operator judges the mapping.
+Needs the motor driver deployed (deploy.py --full). Prints facts only.
 """
 from micropython import const
 import utime

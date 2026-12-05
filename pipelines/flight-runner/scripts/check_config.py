@@ -1,5 +1,5 @@
 """
-check_config.py -- validate src/config.json on the PC, before anything is loaded into the Pico.
+check_config.py -- validate config.json on the PC, before anything is loaded into the Pico.
 
 Run from project root:
   python pipelines/flight-runner/scripts/check_config.py
@@ -9,6 +9,8 @@ refused here, before any deploy, reset or motor spin:
   - session.duration_s is set
   - ControlCore accepts the config (base_throttle +/- rate output_limit inside [throttle_min, throttle_max])
   - [throttle_min, throttle_max] lies inside the throttles the DShot driver accepts
+  - the flight log settings (vehicle.telemetry) are sane
+  - the bench section has what the encoder recorder on the wingman and the PC merge need
 
 The driver's limits are read from its source (motor_group.py imports
 micropython and cannot be imported on the PC), so they are never copied here.
@@ -20,12 +22,18 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "flight_controller" / "src"))
 
 from core.control import ControlCore, assert_dshot_range  # noqa: E402
 
-CONFIG_PATH = ROOT / "src" / "config.json"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import encoder_stream  # noqa: E402
+
+CONFIG_PATH = ROOT / "config.json"
 MOTOR_GROUP_PATH = ROOT / "dependencies" / "DShot" / "driver" / "motor_group.py"
+
+ENCODER_COUNTS = 4096          # AS5600: 12-bit angle
+ENCODER_MAX_SAMPLE_HZ = 1000   # a chosen bound, not a measured limit of the recorder
 
 
 def driver_constant(name, source):
@@ -41,13 +49,36 @@ def dshot_limits():
     return driver_constant("MIN_THROTTLE", source), driver_constant("THROTTLE_CEILING", source)
 
 
+def validate_bench(cfg):
+    """Raise ValueError unless the bench section has what the encoder recorder and the PC merge need."""
+    bench = cfg["bench"]
+    encoder = bench["encoder"]
+    if not isinstance(bench["start_angle_deg"], (int, float)):
+        raise ValueError("bench.start_angle_deg must be a number")
+    if not isinstance(encoder["axis_center"], int) or not 0 <= encoder["axis_center"] < ENCODER_COUNTS:
+        raise ValueError(f"bench.encoder.axis_center must be an integer in [0, {ENCODER_COUNTS})")
+    if not isinstance(encoder["invert"], bool):
+        raise ValueError("bench.encoder.invert must be true or false")
+    if not isinstance(encoder["sample_hz"], int) or not 0 < encoder["sample_hz"] <= ENCODER_MAX_SAMPLE_HZ:
+        raise ValueError(f"bench.encoder.sample_hz must be an integer in (0, {ENCODER_MAX_SAMPLE_HZ}]")
+
+
 def validate(cfg, floor, ceiling):
     """Raise ValueError naming the first problem; return None when the config is valid."""
-    if cfg.get("session", {}).get("duration_s") is None:
+    duration_s = cfg.get("session", {}).get("duration_s")
+    if duration_s is None:
         raise ValueError("session.duration_s is null -- set a duration before running a flight")
+    longest_s = encoder_stream.MAX_RECORD_S - encoder_stream.LINE_HIGH_OVERHEAD_S
+    if duration_s > longest_s:
+        raise ValueError(f"session.duration_s={duration_s} is longer than the wingman's encoder recording allows "
+                         f"({longest_s} s)")
     ControlCore(cfg)
     motor = cfg["vehicle"]["motor"]
     assert_dshot_range(motor["throttle_min"], motor["throttle_max"], floor, ceiling)
+    telemetry = cfg["vehicle"]["telemetry"]
+    if telemetry["sample_every"] < 1 or telemetry["preallocate_bytes"] < 0:
+        raise ValueError("vehicle.telemetry: sample_every must be >= 1 and preallocate_bytes >= 0")
+    validate_bench(cfg)
 
 
 def main():
@@ -56,7 +87,7 @@ def main():
         validate(cfg, *dshot_limits())
     except (ValueError, KeyError, OSError) as e:
         kind = "missing key" if isinstance(e, KeyError) else type(e).__name__
-        print(f"ERROR: src/config.json refused ({kind}): {e}")
+        print(f"ERROR: config.json refused ({kind}): {e}")
         sys.exit(1)
     print(f"OK  duration_s={cfg['session']['duration_s']}s  setpoint={cfg['session']['setpoint']}")
 

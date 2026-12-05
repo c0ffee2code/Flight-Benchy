@@ -39,6 +39,40 @@ def test_output_limit_beyond_range_is_refused(cfg):
         check_config.validate(fitting(cfg, 200, floor, ceiling, 400), floor, ceiling)
 
 
+def test_current_config_passes(cfg):
+    check_config.validate_bench(cfg)
+
+
+def test_missing_encoder_key_is_refused(cfg):
+    floor, ceiling = check_config.dshot_limits()
+    cfg = fitting(cfg, 200, floor, ceiling, 100)
+    del cfg["bench"]["encoder"]["sample_hz"]
+    with pytest.raises(KeyError, match="sample_hz"):
+        check_config.validate(cfg, floor, ceiling)
+
+
+def test_axis_center_outside_encoder_range_is_refused(cfg):
+    cfg = copy.deepcopy(cfg)
+    cfg["bench"]["encoder"]["axis_center"] = 4096
+    with pytest.raises(ValueError, match="axis_center"):
+        check_config.validate_bench(cfg)
+
+
+def test_imu_invert_is_read_from_the_vehicle(cfg):
+    cfg = copy.deepcopy(cfg)
+    del cfg["vehicle"]["sensor_orientation"]
+    with pytest.raises(KeyError, match="sensor_orientation"):
+        check_config.ControlCore(cfg)
+
+
+def test_flight_longer_than_the_encoder_recording_is_refused(cfg):
+    floor, ceiling = check_config.dshot_limits()
+    cfg = fitting(cfg, 200, floor, ceiling, 100)
+    cfg["session"]["duration_s"] = check_config.encoder_stream.MAX_RECORD_S
+    with pytest.raises(ValueError, match="encoder recording"):
+        check_config.validate(cfg, floor, ceiling)
+
+
 def test_missing_duration_is_refused(cfg):
     floor, ceiling = check_config.dshot_limits()
     cfg = fitting(cfg, 200, floor, ceiling, 100)

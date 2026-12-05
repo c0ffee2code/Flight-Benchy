@@ -18,21 +18,27 @@ This file holds conventions and pointers, not facts about the setup. Where every
 
 ## Development Environment
 
-- **Pico code** (`src/`, `tools/`, the Pico-side scripts in `pipelines/flight-runner/scripts/`): MicroPython on the RP2350.
-- **PC code** (`pipelines/`, `tests/`): CPython. Tests: `python -m pytest tests/`.
-- The Pico is on **COM7**; everything reaches it through `mpremote`.
+- **Pico code** (`flight_controller/src/`, `bench/`, `tools/`, the Pico-side scripts in `pipelines/flight-runner/scripts/`):
+  MicroPython on the RP2350. `flight_controller/` is the vehicle, on its way to its own repository: `src/` is everything
+  that flies on the drone and `tests/` every test of it. Nothing in `src/`
+  reads the encoder or the `bench` config section; its only bench hook is the start line output (DR-018).
+- **PC code** (`pipelines/`, `tests/`): CPython. Tests: `python -m pytest` (the pipelines' `tests/` and the vehicle's
+  `flight_controller/tests/`).
+- The flight Pico is on **COM7**; everything reaches it through `mpremote`. The wingman (second Pico, the encoder recorder)
+  is found by its unique ID, never by COM number (`wingman_board.py` in the DShot bench).
 - Dependencies are git submodules under `dependencies/`. Each has its own CLAUDE.md, and its conventions apply when
   working inside it.
 
 ## Hardware permissions
 
-- **Ask the owner to set up the bench before anything runs on the Pico**: deploy, motor check, position reset, flight.
+- **Ask the owner to set up the bench before anything runs on either Pico**: deploy, motor check, preflight, encoder
+  recording, flight.
   Present the steps as a checklist and wait for the go; never trigger a run on your own.
 - PC-only work needs no permission: tests, `check_config.py`, analysis of pulled runs.
 - After a `config.json` edit, deploy explicitly (and confirm the upload count) before running a flight, even though
   `run.py` deploys too.
 - After any mechanical reassembly, the encoder and IMU signs and the motor-to-lever-end mapping are checked empirically
-  before a closed-loop flight (motor-check skill; `bench.sensor_orientation` in config.json).
+  before a closed-loop flight (the preflight skill; `vehicle.sensor_orientation` and `bench.encoder.invert` in config.json).
 
 ## Ways of working
 
@@ -64,8 +70,8 @@ This file holds conventions and pointers, not facts about the setup. Where every
 
 Path-scoped rule files, loaded when a matching file is read or edited:
 
-- **Pico code** (`src/`, `tools/`, Pico-side runner scripts): `.claude/rules/pico-code-style.md`.
-- **Flight code** (`src/`): `.claude/rules/flight-code.md` (motor safety, the control loop's budget, config, signs).
+- **Pico code** (`flight_controller/src/`, `bench/`, `tools/`, Pico-side runner scripts): `.claude/rules/pico-code-style.md`.
+- **Flight code** (`flight_controller/`, source and tests): `.claude/rules/flight-code.md` (motor safety, the control loop's budget, config, signs).
 - **PC pipelines and tests** (`pipelines/`, `tests/`): `.claude/rules/pipelines.md` (who judges, run flow, analysis
   stage order).
 - **Decision records and ideas** (`decision/`, `ideas/`): `.claude/rules/decision-records.md`.

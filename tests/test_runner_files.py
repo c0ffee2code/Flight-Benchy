@@ -1,0 +1,108 @@
+"""PC-side pieces of a run: the deploy list, the encoder merge into a pulled session, loading older configs."""
+import json
+import struct
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "pipelines" / "flight-runner"))
+sys.path.insert(0, str(ROOT / "pipelines" / "flight-runner" / "scripts"))
+sys.path.insert(0, str(ROOT / "pipelines" / "flight-analyser" / "scripts"))
+
+import deploy  # noqa: E402
+import encoder_stream  # noqa: E402
+import pull_flights  # noqa: E402
+import run  # noqa: E402  (imported for the check that the runner loads on the PC)
+from configuration_loader import load_configuration  # noqa: E402
+
+
+def test_every_deployed_file_exists():
+    for local, _ in deploy.SOURCE_FILES + deploy.CONFIG_FILES:
+        assert (ROOT / local).is_file(), local
+
+
+def test_the_flight_pico_gets_no_encoder_driver():
+    assert all(remote != "as5600.py" for _, remote in deploy.SOURCE_FILES)
+
+
+def pulled_session(folder, cfg, stream_text=None, device=None):
+    """A session folder as pull_flights.py leaves it before the merge: log.csv, config.json, session.json."""
+    rows = []
+    for t_ms in (100_010, 100_020, 100_030):
+        values = [t_ms] + [0.0] * 19 + [200, 210, 200, 210, 3, 4, 0, 0, 0, 0]
+        rows.append(struct.pack(pull_flights._LOG_RECORD_FMT, *values))
+    log_csv = pull_flights._decode_log_bin(b"".join(rows))
+    (folder / encoder_stream.LOG_CSV_FILE).write_text(log_csv, encoding="utf-8")
+    (folder / "config.json").write_text(json.dumps(cfg), encoding="utf-8")
+    manifest = {"session": folder.name, "device": {"line_high_ticks_ms": 100_000} if device is None else device}
+    (folder / pull_flights.MANIFEST_FILE).write_text(json.dumps(manifest), encoding="utf-8")
+    if stream_text is not None:
+        (folder / encoder_stream.FLIGHT_STREAM_FILE).write_text(stream_text, encoding="utf-8")
+    return log_csv
+
+
+def flat_stream(cfg, n=10):
+    center = cfg["bench"]["encoder"]["axis_center"]
+    samples = ["E %d %d %d" % (i, i * 5000, center) for i in range(n)]
+    return ("OKSTART sda=0 scl=1 sync_pin=15 period_us=5000\n" + "\n".join(samples)
+            + "\nEND samples=%d missed=0 reason=ended\n" % n)
+
+
+def manifest_of(folder):
+    return json.loads((folder / pull_flights.MANIFEST_FILE).read_text(encoding="utf-8"))
+
+
+def test_pull_merges_enc_roll_into_the_log(tmp_path, cfg):
+    pulled_session(tmp_path, cfg, flat_stream(cfg))
+
+    pull_flights.merge_encoder(tmp_path)
+
+    header, *body = (tmp_path / encoder_stream.LOG_CSV_FILE).read_text(encoding="utf-8").splitlines()
+    assert header.split(",")[:2] == ["T_MS", "ENC_ROLL"]
+    assert [row.split(",")[1] for row in body] == ["0.000"] * 3
+    assert (tmp_path / encoder_stream.ENCODER_CSV_FILE).exists()
+    manifest = manifest_of(tmp_path)
+    assert manifest["encoder"]["samples"] == 10
+    assert "record_failure" not in manifest
+    assert manifest["device"]["line_high_ticks_ms"] == 100_000
+
+
+def test_invalid_recording_leaves_the_log_alone_and_says_why(tmp_path, cfg):
+    log_csv = pulled_session(tmp_path, cfg, "OKSTART sda=0\nE 0 0 1\n")
+    pull_flights.merge_encoder(tmp_path)
+    assert (tmp_path / encoder_stream.LOG_CSV_FILE).read_text(encoding="utf-8") == log_csv
+    assert "END" in manifest_of(tmp_path)["record_failure"]
+
+
+def test_session_without_recording_is_marked(tmp_path, cfg):
+    pulled_session(tmp_path, cfg)
+    pull_flights.merge_encoder(tmp_path)
+    assert "not recorded by the wingman" in manifest_of(tmp_path)["record_failure"]
+
+
+def test_flight_that_never_raised_the_line_is_marked(tmp_path, cfg):
+    pulled_session(tmp_path, cfg, flat_stream(cfg), device={})
+    pull_flights.merge_encoder(tmp_path)
+    assert "line_high_ticks_ms" in manifest_of(tmp_path)["record_failure"]
+
+
+def test_recording_shorter_than_the_log_is_refused(tmp_path, cfg):
+    pulled_session(tmp_path, cfg, flat_stream(cfg, n=3))   # covers 100_000..100_010 ms, the log runs to 100_030
+    pull_flights.merge_encoder(tmp_path)
+    assert "outside the encoder recording" in manifest_of(tmp_path)["record_failure"]
+
+
+def test_analyser_loads_configs_from_before_the_split(tmp_path, cfg):
+    old = json.loads(json.dumps(cfg))
+    old["bench"]["telemetry"] = old["vehicle"].pop("telemetry")
+    old["bench"]["sensor_orientation"] = {"encoder_invert": True, "imu_invert": False}
+    del old["vehicle"]["sensor_orientation"]
+    (tmp_path / "config.json").write_text(json.dumps(old), encoding="utf-8")
+    assert load_configuration(tmp_path).telemetry.sample_every == cfg["vehicle"]["telemetry"]["sample_every"]
+
+
+def test_analyser_loads_the_current_config(tmp_path, cfg):
+    (tmp_path / "config.json").write_text(json.dumps(cfg), encoding="utf-8")
+    assert load_configuration(tmp_path).start_angle_deg == cfg["bench"]["start_angle_deg"]

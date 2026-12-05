@@ -13,7 +13,7 @@ deploy cycle, bench setup, and the full run duration — none of which produce u
 
 **Motor range:** `base_throttle +/- rate_output_limit` must fit within
 `[throttle_min, throttle_max]`. This is already partially enforced by
-`assert_motor_range` in `src/core/control.py`, called at `ControlCore` init.
+`assert_motor_range` in `flight_controller/src/core/control.py`, called at `ControlCore` init.
 It is the only cross-parameter check currently in the system.
 
 **Loop ratio:** `rate.frequency_hz` must be divisible by `angle.frequency_hz` — the outer

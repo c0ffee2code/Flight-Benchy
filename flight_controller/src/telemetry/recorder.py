@@ -9,7 +9,7 @@ _SD_MOUNT    = "/sd"
 _LOG_DIR     = _SD_MOUNT + "/flights"
 _SECTOR      = 512
 _FILL_CHUNK  = b'\x00' * _SECTOR
-_RECORD_FMT  = "<I20fHHHHHHIIII"
+_RECORD_FMT  = "<I19fHHHHHHIIII"
 _RECORD_SIZE = struct.calcsize(_RECORD_FMT)
 
 
@@ -172,7 +172,7 @@ class TelemetryRecorder:
 
     Records are packed via struct.pack_into into a pre-allocated bytearray with zero
     heap allocation per record. pull_flights.py decodes log.bin -> log.csv on the PC.
-    Record format: _RECORD_FMT = "<I20fHHHHHHIIII" (112 bytes per record). The last four
+    Record format: _RECORD_FMT = "<I19fHHHHHHIIII" (108 bytes per record). The last four
     fields are each motor's latest raw bidirectional DShot capture (frame | token << 21, 0 when
     none); they are decoded to eRPM on the PC, as decoding is too slow for the control loop.
     """
@@ -189,7 +189,7 @@ class TelemetryRecorder:
         self._counter = 0
         self._max_dt_ms = 0
 
-    def record(self, t_ms, dt_ms, enc_roll,
+    def record(self, t_ms, dt_ms,
                iqr, iqi, iqj, iqk, grv_acc, grv_lag_ms,
                gyro_x, gyro_acc, gyro_lag_ms,
                ang_err, ang_p, ang_i, ang_d, rate_sp,
@@ -210,7 +210,7 @@ class TelemetryRecorder:
         self._max_dt_ms = 0
 
         struct.pack_into(_RECORD_FMT, self._pack_buf, 0,
-            t_ms, enc_roll,
+            t_ms,
             iqr, iqi, iqj, iqk, grv_acc, grv_lag_ms,
             gyro_x, gyro_acc, gyro_lag_ms,
             ang_err, ang_p, ang_i, ang_d, rate_sp,

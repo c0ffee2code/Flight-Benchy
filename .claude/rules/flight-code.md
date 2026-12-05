@@ -1,6 +1,6 @@
 ---
 paths:
-  - "src/**"
+  - "flight_controller/**"
 ---
 
 # Rules the flight code must keep
@@ -21,11 +21,19 @@ pointer to the record that says why where one exists.
 4. **`config.json` is the single source of truth.** Every algorithm and bench parameter comes from it, and it is copied
    raw into each run folder, never re-serialised. Validation of config keys is all or none: do not add a guard for one key
    while its siblings use raw access.
-5. **Signs come from config, never from hardcoded negations.** Sensor orientation is `bench.sensor_orientation`.
+5. **Signs come from config, never from hardcoded negations.** IMU orientation is `vehicle.sensor_orientation`:
    `imu_invert` covers both roll and the gyro, which measure the same physical axis. Control signs are `vehicle.signs`.
    All angles are in encoder convention: positive = M1 end lower (README, "Sign convention"; the setpoint: DR-014).
+   Raw IMU values become angle and rate only through `ControlCore.imu_roll()` / `gyro_rate()`, which the PC's preflight
+   check uses too.
 6. **`core/` stays hardware-free** (no `machine`, `utime`, `micropython` imports), so it is unit-tested on the PC.
-7. **The Pico reports facts; it never judges a run.** `flight.py` prints one `Outcome:` line and writes `meta.txt`;
+7. **The flight controller is the vehicle, not the bench.** Nothing in `flight_controller/src/` reads the encoder or the
+   `bench` config section; it reads `session` and `vehicle` only. Its one bench hook is the start line output, which
+   times the wingman's encoder recording. (DR-018)
+8. **The Pico reports facts; it never judges a run.** `flight.py` prints one `Outcome:` line and writes `meta.txt`;
    pass or fail is decided on the PC. (DR-017)
-8. **A change to the telemetry record format** is mirrored in `pull_flights.py` in the same change; a test checks that
+9. **`flight_controller/src/` holds everything that flies on the drone; `flight_controller/tests/` holds every test
+   of it** (plain pytest, PC only, `src/` on the path). A test that needs the bench, the wingman or the PC pipelines
+   belongs in the project's `tests/`, not here.
+10. **A change to the telemetry record format** is mirrored in `pull_flights.py` in the same change; a test checks that
    the two agree. (DR-016)

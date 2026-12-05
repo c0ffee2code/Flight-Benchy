@@ -15,9 +15,13 @@ The DShot test bench (`dependencies/DShot`, its `scripts/run_session.py`) is the
 - **The session folder and `session.json` are created first**, before tests, validation or deploy, so every later failure
   is recorded with its session (`start_failure`, `pull_failure`).
 - **The config is validated on the PC before anything is loaded into the Pico.** The checks are the Pico's own pure
-  functions from `src/core/control.py`. The driver's limits are read from its source, never copied.
+  functions from `flight_controller/src/core/control.py`. The driver's limits are read from its source, never copied.
 - **Every script that arms the motors runs in a fresh interpreter**: hard reset first (`deploy.hard_reset()`,
   `pico_run.py`). In a reused interpreter every bidirectional DShot capture reads zero and arming never completes.
+- **The encoder is the wingman's** (DR-018). No run starts without the wingman connected; a preflight sweep that fails
+  stops the run before any closed-loop flight; a flight whose encoder recording is incomplete or does not cover every
+  logged row is not analysed (stage `record`). The PC places the recording on the flight's time axis from the flight
+  Pico's `line_high_ticks_ms` fact.
 - **`run.py`'s stdout is one JSON line**: the result for the calling skill. All progress goes to stderr.
 - Every failure is reported, with its stage. A step that fails quietly (exit 0, nothing pulled) is a bug.
 
@@ -34,5 +38,6 @@ The DShot test bench (`dependencies/DShot`, its `scripts/run_session.py`) is the
 
 ## Tests (`tests/`)
 
-- PC only, plain pytest; `src/` is on the path, so `core/` is tested directly. Nothing imports `machine`. Pico-only modules
-  are checked through what they produce: the record format, the config checks, the decoder.
+- PC only, plain pytest. These tests cover the pipelines and the contract between them and the Pico (the record format,
+  the config checks, the decoder, the encoder merge, the preflight check). The flight controller's own tests are in
+  `flight_controller/tests/`; both folders run with a plain `python -m pytest`. Nothing imports `machine`.

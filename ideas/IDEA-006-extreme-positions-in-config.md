@@ -27,8 +27,8 @@ Add these as named fields under `bench` in config.json, e.g.:
 - **Gate check**: ~~`gate.py` uses a hardcoded `_STANDARD_START_DEG = 51.0`~~
   **RESOLVED (2026-06-06)**: `bench.start_angle_deg` added to config.json; `gate.py`
   reads it from there. All historical run configs backfilled with 51.0.
-- **Reset position validation**: `reset_position.py` could confirm M1 reached
-  its expected limit rather than an arbitrary angle.
+- **Reset position validation**: done differently (DR-018): the preflight sweep checks from the
+  encoder that each push reaches its end and that the lever ends at `bench.start_angle_deg`.
 - **Constraint-aware control**: knowing the physical limits allows the analyser
   and any future planner to reason about how much travel margin exists from a
   given start position.

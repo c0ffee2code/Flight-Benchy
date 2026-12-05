@@ -9,6 +9,11 @@ a successful byte-exact transfer. No confirmation prompt. A run counts as
 pulled once its local folder has log.csv (run.py creates the folder with
 session.json before the flight).
 
+The flight Pico has no encoder: when the session folder holds the wingman's
+recording (encoder_stream.txt, written by run.py), ENC_ROLL is merged into
+log.csv here, so a session pulled again by hand is merged the same way. The
+outcome goes into session.json ("encoder", or "record_failure").
+
   --session NAME  Pull only this run (run.py passes the session it started).
 
   --erase  Also delete failed/ghost runs that remain on the SD card
@@ -30,12 +35,16 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "dependencies" / "DShot" / "driver"))
 from gcr_decode import analyze_frame  # noqa: E402  (pure Python, shared with the Pico driver)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import encoder_stream  # noqa: E402
 
 # Mirror of recorder.py _RECORD_FMT — must stay in sync if the Pico format changes.
-_LOG_RECORD_FMT  = "<I20fHHHHHHIIII"
+_LOG_RECORD_FMT  = "<I19fHHHHHHIIII"
 _LOG_RECORD_SIZE = struct.calcsize(_LOG_RECORD_FMT)
+# The encoder is not on the flight Pico: ENC_ROLL is added by merge_encoder() from the wingman's
+# recording, at the position it had when the Pico logged it.
 _LOG_CSV_HEADER  = (
-    "T_MS,ENC_ROLL,"
+    "T_MS,"
     "IMU_QR,IMU_QI,IMU_QJ,IMU_QK,IMU_GRV_ACC,GRV_LAG_MS,"
     "GYRO_X,IMU_GYRO_ACC,GYRO_LAG_MS,"
     "ANG_ERR,ANG_P,ANG_I,ANG_D,RATE_SP,RATE_ERR,RATE_P,RATE_I,"
@@ -131,7 +140,7 @@ def _decode_log_bin(raw):
     n = len(raw) // _LOG_RECORD_SIZE
     lines = [_LOG_CSV_HEADER]
     for i in range(n):
-        (t_ms, enc_roll,
+        (t_ms,
          iqr, iqi, iqj, iqk, grv_acc, grv_lag,
          gyro_x, gyro_acc, gyro_lag,
          ang_err, ang_p, ang_i, ang_d, rate_sp,
@@ -139,7 +148,7 @@ def _decode_log_bin(raw):
          m1, m2, m3, m4, dt_ms, max_dt,
          cap1, cap2, cap3, cap4) = struct.unpack_from(_LOG_RECORD_FMT, raw, i * _LOG_RECORD_SIZE)
         lines.append(
-            f"{t_ms},{enc_roll:.3f},"
+            f"{t_ms},"
             f"{iqr:.5f},{iqi:.5f},{iqj:.5f},{iqk:.5f},{int(grv_acc)},{grv_lag:.2f},"
             f"{gyro_x:.2f},{int(gyro_acc)},{gyro_lag:.2f},"
             f"{ang_err:.2f},{ang_p:.2f},{ang_i:.2f},{ang_d:.2f},"
@@ -261,6 +270,28 @@ def fold_device_meta(dest, meta_bytes):
     path.write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
 
 
+def merge_encoder(dest):
+    """Insert the wingman's encoder recording into log.csv (encoder_stream.merge_session) and record the outcome.
+
+    session.json gets "encoder" (the recording's facts) on success, "record_failure" (why) otherwise. A session
+    without a complete recording keeps its log.csv without ENC_ROLL: the analyser cannot judge it.
+    """
+    path = dest / MANIFEST_FILE
+    manifest = json.loads(path.read_text(encoding='utf-8')) if path.exists() else {'session': dest.name}
+    manifest.pop('record_failure', None)
+    try:
+        line_high_ticks_ms = manifest.get('device', {})['line_high_ticks_ms']
+        manifest['encoder'] = encoder_stream.merge_session(dest, line_high_ticks_ms)
+        print(f"  ENCODER  merged ENC_ROLL into {dest.name}/log.csv")
+    except KeyError as e:
+        manifest['record_failure'] = f"no {e} in the flight Pico's facts (meta.txt): it never raised the start line"
+    except (OSError, ValueError) as e:
+        manifest['record_failure'] = f"{type(e).__name__}: {e}"
+    if 'record_failure' in manifest:
+        print(f"  ENCODER  not merged: {manifest['record_failure']}")
+    path.write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
+
+
 def fetch(new_ids, transfer_timeout=120):
     """Transfer files from SD to local. Returns (ok_ids, failed_ids)."""
     print(f"\nTransferring {len(new_ids)} run(s)...")
@@ -294,6 +325,7 @@ def fetch(new_ids, transfer_timeout=120):
                     fold_device_meta(dest, data)
                 else:
                     (dest / fname).write_bytes(data)
+            merge_encoder(dest)
             ok.append(fid)
             print(f"  OK   {fid}")
         else:

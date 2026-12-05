@@ -17,7 +17,7 @@ from gcr_decode import (  # noqa: E402  (put on sys.path by pull_flights)
 
 def recorder_record_fmt():
     """_RECORD_FMT as written in recorder.py (which imports machine, so it is read, not imported)."""
-    text = (ROOT / "src" / "telemetry" / "recorder.py").read_text(encoding="utf-8")
+    text = (ROOT / "flight_controller" / "src" / "telemetry" / "recorder.py").read_text(encoding="utf-8")
     return re.search(r'^_RECORD_FMT\s*=\s*"([^"]+)"', text, re.MULTILINE).group(1)
 
 
@@ -73,7 +73,7 @@ def test_corrupt_reply_gives_empty_erpm():
 
 
 def test_decoded_csv_row_carries_erpm_columns():
-    values = [1000, 1.5] + [0.0] * 19 + [200, 210, 200, 210, 3, 4] + [
+    values = [1000] + [0.0] * 19 + [200, 210, 200, 210, 3, 4] + [
         capture(AM32_NOT_RUNNING_FRAME), 0, capture(reply_frame((3 << 9) | 364)), 0]
     raw = struct.pack(pull_flights._LOG_RECORD_FMT, *values)
     header, row = pull_flights._decode_log_bin(raw).strip().split("\n")

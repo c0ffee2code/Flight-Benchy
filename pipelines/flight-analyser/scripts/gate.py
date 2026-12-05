@@ -29,8 +29,8 @@ Checks (run in order):
   log-truncated log.csv has fewer than 5 rows — SD write likely interrupted.
                 Exits immediately — remaining checks cannot run.
 
-  start-angle   First encoder reading outside +/-10deg of bench.start_angle_deg. Reset-position step
-                was missed; KPIs are not comparable to standard runs.
+  start-angle   First encoder reading outside +/-10deg of bench.start_angle_deg. The preflight sweep
+                did not leave the lever at the start position; KPIs are not comparable to standard runs.
                 Exits immediately — pipeline stops.
 
   power-cut     Pico was alive and commanding but ESC power was lost.
@@ -52,12 +52,13 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
+import bench_contracts                                  # noqa: E402
 from configuration_loader import load_configuration     # noqa: E402
 from flight_data_loader import load_raw_rows            # noqa: E402
 from specification_loader import load_specification      # noqa: E402
 
 # Start-angle tolerance (the expected start angle comes from bench.start_angle_deg in config.json)
-_START_TOLERANCE_DEG     = 10.0
+_START_TOLERANCE_DEG     = bench_contracts.START_TOLERANCE_DEG
 
 # Power-cut thresholds
 _POWER_CUT_FLAT_STD_DEG  = 3.0
@@ -75,7 +76,7 @@ def check_start_angle(rows, start_angle_deg):
         return (
             f"start angle={first:+.1f}deg is outside "
             f"{start_angle_deg}deg +/- {_START_TOLERANCE_DEG}deg. "
-            f"Reset-position step was missed -- KPIs are not comparable to standard runs."
+            f"The preflight sweep did not leave the lever at the start position -- KPIs are not comparable to standard runs."
         )
     return None
 

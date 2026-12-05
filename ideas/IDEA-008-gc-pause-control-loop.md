@@ -7,7 +7,7 @@ runs. At 300 Hz the inner loop period is 3.33 ms; a GC pause of even 2-5 ms caus
 missed cycle, stretching `dt` for that iteration.
 
 The primary allocator in the hot path is `TelemetryRecorder.record()` in
-`src/telemetry/recorder.py:164` -- a `"{...}".format(...)` call that creates a new
+`flight_controller/src/telemetry/recorder.py:164` -- a `"{...}".format(...)` call that creates a new
 ~180-char string every `sample_every` cycles, followed by `(line + "\n").encode()` in
 `SdSink.write()` adding two more temporaries. At `sample_every=20` and 300 Hz that is
 15 allocations/sec. Each string is short-lived and freed, but MicroPython's GC has no

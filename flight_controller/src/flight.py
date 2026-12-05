@@ -5,7 +5,6 @@ import ujson
 import gc
 import sys
 
-from as5600 import AS5600, to_degrees
 from bno08x import BNO08X, SensorResetError
 from i2c import BNO08X_I2C
 from motor_group import MotorGroup
@@ -17,13 +16,14 @@ import start_line
 # =====================================================
 # Pin assignments
 # =====================================================
-# I2C bus 0 — sensors (AS5600 encoder + BNO085 IMU)
+# I2C bus 0: BNO085 IMU
 PIN_I2C0_SDA   = const(0)
 PIN_I2C0_SCL   = const(1)
 
 # BNO085 IMU control
 PIN_IMU_RST    = const(2)
 PIN_IMU_INT    = const(3)
+IMU_I2C_ADDR   = const(0x4A)
 
 # DShot motors: GPIO 6-9, defined in motors.py
 # Start/end line to the wingman: GPIO 15, defined in start_line.py
@@ -43,8 +43,6 @@ GC_INTERVAL_MS     = const(800)   # minimum gap between gc.collect() calls in th
 IMU_POLL_US        = const(500)   # yield when update_sensors() returns 0 (no new IMU data)
 IMU_STALE_MS       = const(100)   # ms without any IMU packet before aborting
 CTRL_DIR_TRIP_TICKS   = const(50)   # outer ticks saturated+diverging before abort (~0.5s at 100Hz)
-SENSOR_COH_WARMUP_TICKS = const(200) # outer ticks before coherence fuse activates (~2s at 100Hz)
-SENSOR_COH_THRESHOLD    = const(300) # coherence accumulator trip value (positive = wrong signs)
 
 SESSION_NAME_FILE = "session_name.txt"  # uploaded by the PC with each deploy; names the SD session folder
 OUTCOME_COMPLETED = "completed"
@@ -54,7 +52,6 @@ OUTCOME_ABORTED   = "aborted: "         # an aborted outcome starts with this; t
 # Hardware
 # =====================================================
 i2c = I2C(0, scl=Pin(PIN_I2C0_SCL), sda=Pin(PIN_I2C0_SDA), freq=400_000)
-encoder = AS5600(i2c=i2c)
 
 def load_config():
     with open("config.json") as f:
@@ -102,6 +99,18 @@ def enable_imu_reports(imu, grv_hz, imu_hz):
             if attempt == 2:
                 raise
             utime.sleep_ms(500)
+
+def make_imu(cfg):
+    """The BNO085 with GRV and calibrated gyro running at the loop rates in config."""
+    imu = BNO08X_I2C(
+        i2c,
+        address=IMU_I2C_ADDR,
+        reset_pin=Pin(PIN_IMU_RST, Pin.OUT),
+        int_pin=Pin(PIN_IMU_INT, Pin.IN, Pin.PULL_UP),
+    )
+    loops = cfg["vehicle"]["loops"]
+    enable_imu_reports(imu, loops["angle"]["frequency_hz"], loops["rate"]["frequency_hz"])
+    return imu
 
 def settle_motors(group, runner, throttle_min):
     """Idle all motors at throttle_min, then wait.
@@ -152,7 +161,7 @@ def abort_reason(exc):
 def init_session(cfg, sink, session_name):
     """Open a recording session and return TelemetryRecorder."""
     sink.init_session(session_name)
-    telemetry = TelemetryRecorder(cfg["bench"]["telemetry"]["sample_every"], sink=sink)
+    telemetry = TelemetryRecorder(cfg["vehicle"]["telemetry"]["sample_every"], sink=sink)
     telemetry.begin_session()
     return telemetry
 
@@ -197,32 +206,7 @@ class FuseControlDirection:
         self.prev_err = ang_err_abs
 
 
-class FuseSensorCoherence:
-    """Raises RuntimeError if gyro and encoder rate signs are incoherent.
-
-    Under the correct sign contract gyro_x = -phi_dot, so gyro_x * delta_enc <= 0 always.
-    A positive accumulator beyond threshold means one of the signs is flipped.
-    """
-
-    def __init__(self, warmup_ticks, threshold):
-        self.warmup_ticks = warmup_ticks
-        self.threshold    = threshold
-        self.warmup       = 0
-        self.acc_sum      = 0.0
-        self.prev_enc     = 0.0
-
-    def update(self, gyro_x, enc_angle):
-        if self.warmup < self.warmup_ticks:
-            self.warmup += 1
-            self.prev_enc = enc_angle
-            return
-        self.acc_sum += gyro_x * (enc_angle - self.prev_enc)
-        self.prev_enc = enc_angle
-        if self.acc_sum > self.threshold:
-            raise RuntimeError("FuseSensorCoherence: gyro/encoder sign mismatch (sum={:.0f})".format(self.acc_sum))
-
-
-def stabilize(core, group, runner, telemetry, imu, cfg, duration_ms=None):
+def stabilize(core, group, runner, telemetry, imu, duration_ms=None):
     """Run cascaded PID control loop until duration_ms elapses.
 
     Inner (rate) loop runs on sensor data delivery: each iteration calls update_sensors()
@@ -230,9 +214,6 @@ def stabilize(core, group, runner, telemetry, imu, cfg, duration_ms=None):
     Outer (angle) loop runs every outer_ticks confirmed inner cycles at angle_loop_hz.
     duration_ms=None means run indefinitely — cut power to stop.
     """
-    axis_center = cfg["bench"]["encoder"]["axis_center"]
-    enc_sign    = -1 if cfg["bench"]["sensor_orientation"]["encoder_invert"] else 1
-
     imu.update_sensors()  # flush initial packets
     run_start_ms  = utime.ticks_ms()
     prev_ms       = run_start_ms
@@ -242,7 +223,6 @@ def stabilize(core, group, runner, telemetry, imu, cfg, duration_ms=None):
     capture    = group.raw_telemetry  # latest raw capture per motor; decoded on the PC, not here
     imu_stale  = FuseImuStaleness(IMU_STALE_MS)
     ctrl_dir   = FuseControlDirection(core.angle_pid.output_limit, CTRL_DIR_TRIP_TICKS)
-    sensor_coh = FuseSensorCoherence(SENSOR_COH_WARMUP_TICKS, SENSOR_COH_THRESHOLD)
 
     while True:
         if duration_ms is not None and utime.ticks_diff(utime.ticks_ms(), run_start_ms) >= duration_ms:
@@ -273,11 +253,8 @@ def stabilize(core, group, runner, telemetry, imu, cfg, duration_ms=None):
         m1, m2, m3, m4 = core.step(iqr, iqi, iqj, iqk, gx, ms_to_s(dt_ms), grv_lag_ms)
         group.set_all_throttles([m1, m2, m3, m4])
 
-        enc_angle = enc_sign * to_degrees(encoder.read_raw_angle(), axis_center)
-
         telemetry.record(
             now_ms, dt_ms,
-            enc_angle,
             iqr, iqi, iqj, iqk, grv.accuracy, grv_lag_ms,
             core.last_gyro_x, g.accuracy, gyro_lag_ms,
             core.last_ang_err,
@@ -295,7 +272,6 @@ def stabilize(core, group, runner, telemetry, imu, cfg, duration_ms=None):
 
             motors.check_runner(runner)
             ctrl_dir.update(core.last_rate_setpoint, abs(core.last_ang_err))
-            sensor_coh.update(core.last_gyro_x, enc_angle)
 
 # =====================================================
 # Entry point
@@ -342,18 +318,12 @@ def run():
             mosi=PIN_SD_MOSI,
             miso=PIN_SD_MISO,
             cs=PIN_SD_CS,
-            preallocate_bytes=cfg["bench"]["telemetry"]["preallocate_bytes"],
+            preallocate_bytes=cfg["vehicle"]["telemetry"]["preallocate_bytes"],
         )
         telemetry = init_session(cfg, sd_sink, session_name)
         print("Session: " + sd_sink.path)
 
-        imu = BNO08X_I2C(
-            i2c,
-            address=0x4A,
-            reset_pin=Pin(PIN_IMU_RST, Pin.OUT),
-            int_pin=Pin(PIN_IMU_INT, Pin.IN, Pin.PULL_UP),
-        )
-        enable_imu_reports(imu, cfg["vehicle"]["loops"]["angle"]["frequency_hz"], cfg["vehicle"]["loops"]["rate"]["frequency_hz"])
+        imu = make_imu(cfg)
 
         group, runner = motors.start_motors()
         line.value(1)
@@ -372,7 +342,6 @@ def run():
                   runner,
                   telemetry,
                   imu,
-                  cfg,
                   duration_ms=s_to_ms(duration_s) if duration_s is not None else None)
 
     except BaseException as e:  # KeyboardInterrupt (mpremote Ctrl-C) included: the motors must still stop

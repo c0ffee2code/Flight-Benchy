@@ -30,15 +30,14 @@ RESET_SETTLE_S = 3
 SESSION_NAME_FILE = "session_name.txt"
 
 SOURCE_FILES = [
-    ("src/flight.py",                        "flight.py"),
-    ("src/motors.py",                        "motors.py"),
-    ("src/core/__init__.py",                 "core/__init__.py"),
-    ("src/core/control.py",                  "core/control.py"),
-    ("src/core/pid.py",                      "core/pid.py"),
-    ("src/core/mixer.py",                    "core/mixer.py"),
-    ("src/telemetry/recorder.py",            "recorder.py"),
-    ("src/telemetry/sdcard.py",                           "sdcard.py"),
-    ("dependencies/AS5600/driver/as5600.py",              "as5600.py"),
+    ("flight_controller/src/flight.py",                       "flight.py"),
+    ("flight_controller/src/motors.py",                       "motors.py"),
+    ("flight_controller/src/core/__init__.py",                "core/__init__.py"),
+    ("flight_controller/src/core/control.py",                 "core/control.py"),
+    ("flight_controller/src/core/pid.py",                     "core/pid.py"),
+    ("flight_controller/src/core/mixer.py",                   "core/mixer.py"),
+    ("flight_controller/src/telemetry/recorder.py",           "recorder.py"),
+    ("flight_controller/src/telemetry/sdcard.py",             "sdcard.py"),
     ("dependencies/BNO085/src/bno08x.py",                 "bno08x.py"),
     ("dependencies/BNO085/src/i2c.py",                    "i2c.py"),
     ("dependencies/DShot/driver/dshot_pio.py",            "dshot_pio.py"),
@@ -52,11 +51,12 @@ SOURCE_FILES = [
 ]
 
 # Files earlier layouts left on the Pico. main.py in particular would auto-run after every reset.
-STALE_REMOTE_FILES = ["main.py", "ui.py", "motor_throttle_group.py", "pcf8523.py", "decode_tally.py"]
+# as5600.py: the encoder moved to the wingman (bench recorder); the flight Pico has no encoder.
+STALE_REMOTE_FILES = ["main.py", "ui.py", "motor_throttle_group.py", "pcf8523.py", "decode_tally.py", "as5600.py"]
 
 CONFIG_FILES = [
-    ("src/config.json",        "config.json"),
-    ("src/specification.json", "specification.json"),
+    ("config.json",        "config.json"),
+    ("specification.json", "specification.json"),
 ]
 
 

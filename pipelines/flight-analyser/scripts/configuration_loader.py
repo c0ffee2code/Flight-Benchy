@@ -106,7 +106,8 @@ def load_configuration(run_dir) -> Configuration:
     motor     = _req(vehicle, "motor")
     ff        = vehicle.get("feedforward", {})
     signs_raw = _req(vehicle, "signs")
-    telemetry = _req(raw, "bench", "telemetry")
+    # Configs before the bench/vehicle split kept the flight log settings under bench
+    telemetry = vehicle["telemetry"] if "telemetry" in vehicle else _req(raw, "bench", "telemetry")
 
     return Configuration(
         setpoint_roll_deg=float(_req(raw, "session", "setpoint", "roll_deg")),
