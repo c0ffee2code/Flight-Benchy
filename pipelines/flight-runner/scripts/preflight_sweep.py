@@ -79,11 +79,11 @@ def sample_for(runner, imu, samples, phase, duration_ms, last_grv_ts):
 
 
 def main():
-    cfg = flight.load_config()
+    vehicle = flight.load_json(flight.VEHICLE_FILE)
     samples = Samples(MAX_SAMPLES)
     phases = []
     line = start_line.make()
-    imu = flight.make_imu(cfg)
+    imu = flight.make_imu(vehicle)
     group = None
     runner = None
     try:

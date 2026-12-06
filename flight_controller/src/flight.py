@@ -1,30 +1,21 @@
 from micropython import const
-from machine import I2C, Pin
 import utime
 import ujson
 import gc
 import sys
 
 from bno08x import BNO08X, SensorResetError
-from i2c import BNO08X_I2C
 from motor_group import MotorGroup
 from core.control import ControlCore, assert_dshot_range
 from recorder import TelemetryRecorder, SdSink
+from imu import bring_up_imu
 import motors
 import start_line
 
 # =====================================================
 # Pin assignments
 # =====================================================
-# I2C bus 0: BNO085 IMU
-PIN_I2C0_SDA   = const(4)
-PIN_I2C0_SCL   = const(5)
-
-# BNO085 IMU control
-PIN_IMU_RST    = const(2)
-PIN_IMU_INT    = const(3)
-IMU_I2C_ADDR   = const(0x4A)
-
+# I2C bus and BNO085 IMU pins: board.py
 # DShot motors: GPIO 6-9, defined in motors.py
 # Start/end line to the wingman: GPIO 15, defined in start_line.py
 
@@ -53,8 +44,6 @@ OUTCOME_ABORTED   = "aborted: "         # an aborted outcome starts with this; t
 # =====================================================
 # Hardware
 # =====================================================
-i2c = I2C(0, scl=Pin(PIN_I2C0_SCL), sda=Pin(PIN_I2C0_SDA), freq=400_000)
-
 def load_json(path):
     with open(path) as f:
         return ujson.load(f)
@@ -75,44 +64,10 @@ def hz_to_period_ms(hz):
 # State helpers
 # =====================================================
 
-def enable_imu_reports(imu, grv_hz, imu_hz):
-    """Enable GRV and calibrated gyro reports and activate the Motion Engine.
-
-    Enables GRV (outer angle loop) and calibrated gyro (inner rate loop) at their
-    respective rates, then calls begin_calibration() to activate ME for all three
-    sensors (accel, gyro, mag) and load saved DCD from flash.
-
-    Without begin_calibration(), ME stays inactive after every power-on regardless
-    of previously saved DCD, and accuracy=0 on all readings for the entire session.
-
-    TODO: add an accuracy gate after this call -- poll imu.game_quaternion until
-    accuracy >= 2 before proceeding to arming. ME converges within a few
-    seconds when DCD is fresh and the sensor is held still, but there is currently
-    no explicit wait. The 5s motor settle in settle_motors() provides incidental time
-    but does not check accuracy.
-    """
-    imu.game_quaternion.enable(hertz=grv_hz)
-    imu.gyro.enable(hertz=imu_hz)
-    for attempt in range(3):
-        try:
-            imu.begin_calibration()
-            return
-        except RuntimeError:
-            if attempt == 2:
-                raise
-            utime.sleep_ms(500)
-
 def make_imu(vehicle):
     """The BNO085 with GRV and calibrated gyro running at the loop rates in vehicle.json."""
-    imu = BNO08X_I2C(
-        i2c,
-        address=IMU_I2C_ADDR,
-        reset_pin=Pin(PIN_IMU_RST, Pin.OUT),
-        int_pin=Pin(PIN_IMU_INT, Pin.IN, Pin.PULL_UP),
-    )
     loops = vehicle["loops"]
-    enable_imu_reports(imu, loops["angle"]["frequency_hz"], loops["rate"]["frequency_hz"])
-    return imu
+    return bring_up_imu(loops["angle"]["frequency_hz"], loops["rate"]["frequency_hz"])
 
 def settle_motors(group, runner, throttle_min):
     """Idle all motors at throttle_min, then wait.

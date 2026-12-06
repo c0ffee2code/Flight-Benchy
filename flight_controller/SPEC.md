@@ -41,6 +41,9 @@ The vehicle's one hook for a bench is the start line output (section 6).
   the lever mixer and the control core, and is unit-tested on the PC.
 - `src/flight.py` is the entry point, started from outside (today by the PC through `mpremote`). `src/motors.py` builds,
   arms and stops the motors. `src/telemetry/` holds the recorder and the SD card driver.
+- `src/board.py` holds the IMU's I2C bus, pins and address; `src/imu.py` brings the IMU up; `src/core/attitude.py` turns a
+  quaternion into roll, pitch and yaw; `src/imu_axes_check.py` is a readout of the raw three-axis IMU for checking the
+  mounting (no motors, no SD card).
 - `tests/` holds every test of the vehicle: plain pytest, PC only.
 - `pc/` holds what a PC-side consumer imports (section 6). It is hardware-free and never imports `src/` modules that
   need hardware.

@@ -32,6 +32,10 @@ SESSION_NAME_FILE = "session_name.txt"
 SOURCE_FILES = [
     ("flight_controller/src/flight.py",                       "flight.py"),
     ("flight_controller/src/motors.py",                       "motors.py"),
+    ("flight_controller/src/board.py",                        "board.py"),
+    ("flight_controller/src/imu.py",                          "imu.py"),
+    ("flight_controller/src/imu_axes_check.py",               "imu_axes_check.py"),
+    ("flight_controller/src/core/attitude.py",                "core/attitude.py"),
     ("flight_controller/src/core/__init__.py",                "core/__init__.py"),
     ("flight_controller/src/core/control.py",                 "core/control.py"),
     ("flight_controller/src/core/pid.py",                     "core/pid.py"),

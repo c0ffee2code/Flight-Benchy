@@ -56,7 +56,7 @@ Wingman (same GPIO number as the flight Pico on every shared line, and a shared 
 | 6-9 | ESC signal lines, recorded by the DShot bench's observer (not during a flight) |
 | 15 | Start line from the flight Pico (input) |
 
-The constants are in `flight_controller/src/flight.py` (I2C, IMU, SD), `flight_controller/src/motors.py` (motors), the DShot
+The constants are in `flight_controller/src/board.py` (I2C, IMU), `flight_controller/src/flight.py` (SD), `flight_controller/src/motors.py` (motors), the DShot
 bench's `start_line.py` (GPIO 15) and `pipelines/flight-runner/scripts/record_encoder.py` (the wingman's encoder pins).
 
 ## Architecture
@@ -291,8 +291,12 @@ See [DR-001, "Test Bench vs Real Drone" section](decision/DR-001-pid-lever-stabi
 │   ├── src/                 # Everything that flies on the drone, deployed to the flight Pico
 │   │   ├── flight.py        # Entry point, run from the PC: control loop, fuses, outcome report
 │   │   ├── motors.py        # Four bidirectional DShot motors: build, arm, stop
+│   │   ├── board.py         # IMU wiring: I2C bus, pins, address
+│   │   ├── imu.py           # IMU bring-up (GRV + calibrated gyro)
+│   │   ├── imu_axes_check.py # Raw three-axis IMU readout for checking the mounting (/imu-axes)
 │   │   ├── core/            # Hardware-free control logic (unit-tested on the PC)
 │   │   │   ├── control.py   # ControlCore: cascaded PID, signs, feedforward, config checks
+│   │   │   ├── attitude.py  # Quaternion to roll, pitch, yaw
 │   │   │   ├── pid.py       # PID controller with anti-windup and term introspection
 │   │   │   └── mixer.py     # LeverMixer: differential thrust, M3 follows M1, M4 follows M2
 │   │   └── telemetry/
@@ -327,6 +331,7 @@ git clone --recurse-submodules <repo-url>
 - **Run a flight:** `python pipelines/flight-runner/run.py`. It names the session, validates the config, checks the wingman, deploys the config, runs the preflight sweep, runs the flight with the encoder recorded, pulls the telemetry, merges the encoder and analyses it. Its result is one JSON line.
 - **Preflight on its own** (after a reassembly): `python pipelines/flight-runner/preflight.py`.
 - **Check the motors:** `python pipelines/flight-runner/scripts/pico_run.py pipelines/flight-runner/scripts/motor_check.py`. It spins each motor alone and reports its eRPM.
+- **Check the IMU axes** (after mounting on a frame; needs a `--full` deploy first): `/imu-axes`, or `python pipelines/flight-runner/scripts/pico_run.py flight_controller/src/imu_axes_check.py`. It prints raw roll, pitch, yaw and gyro x, y, z for 90 s; no motors.
 - **Record the encoder by hand:** `python pipelines/flight-runner/scripts/record_encoder.py --out <file> --max-record-s <s>` waits on the wingman for the start line.
 
 ## License
