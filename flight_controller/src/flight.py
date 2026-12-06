@@ -17,8 +17,8 @@ import start_line
 # Pin assignments
 # =====================================================
 # I2C bus 0: BNO085 IMU
-PIN_I2C0_SDA   = const(0)
-PIN_I2C0_SCL   = const(1)
+PIN_I2C0_SDA   = const(4)
+PIN_I2C0_SCL   = const(5)
 
 # BNO085 IMU control
 PIN_IMU_RST    = const(2)

@@ -42,7 +42,7 @@ Flight Pico:
 
 | GPIO | Function |
 |------|----------|
-| 0, 1 | I2C bus 0 SDA, SCL: BNO085 (`0x4A`), PCF8523 RTC (`0x68`, unused by a flight) |
+| 4, 5 | I2C bus 0 SDA, SCL: BNO085 (`0x4A`), on the PiCowbell Stemma QT pins |
 | 2, 3 | BNO085 reset, interrupt |
 | 6-9 | Motors 1-4 DShot (ESC channels 1-4) |
 | 15 | Wingman start line: high from just before arming until the motors are stopped |

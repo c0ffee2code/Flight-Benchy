@@ -68,7 +68,7 @@ def quat_to_roll(qr, qi):
 
 
 # === Hardware Setup ===
-i2c = I2C(0, scl=Pin(1), sda=Pin(0), freq=400_000)
+i2c = I2C(0, scl=Pin(5), sda=Pin(4), freq=400_000)
 reset_pin = Pin(2, Pin.OUT)
 int_pin = Pin(3, Pin.IN, Pin.PULL_UP)
 imu = BNO08X_I2C(i2c, address=0x4a, reset_pin=reset_pin, int_pin=int_pin, debug=True)
