@@ -3,7 +3,7 @@ Diagnosis layer -- why did this run perform that way?
 
 Answers: "What do the sensors, control loop, and timing diagnostics tell us?"
 
-Writes diagnose.json to the run folder. Reads config.json alongside log.csv; both are mandatory.
+Writes diagnose.json to the run folder. Reads vehicle.json, flight_plan.json and bench.json alongside log.csv; all are mandatory.
 Run after gate.py and verdict.py.
 
 All confirmed-hold stats (hold_tracking, control_effort, inner_loop) are computed from

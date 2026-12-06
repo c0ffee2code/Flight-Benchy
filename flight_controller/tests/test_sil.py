@@ -68,7 +68,7 @@ def _in_band(phis):
 
 def test_convergence(cfg):
     """From start_angle 51 deg, the system must enter +-10 deg and hold for 1000 cycles."""
-    core = ControlCore(cfg)
+    core = ControlCore(cfg["vehicle"], cfg["flight_plan"])
     phis = _simulate(core)
     assert _in_band(phis), (
         f"Did not converge: last phi = {phis[-1]:.1f} deg, "
@@ -83,7 +83,7 @@ def test_convergence(cfg):
 def test_mutation_gyro_sign_diverges(cfg):
     """gyro_sign=+1: positive damping flips to negative -> unstable oscillation."""
     cfg["vehicle"]["signs"]["gyro_sign"] = 1
-    core = ControlCore(cfg)
+    core = ControlCore(cfg["vehicle"], cfg["flight_plan"])
     phis = _simulate(core)
     assert not _in_band(phis), (
         "Expected divergence with gyro_sign=+1 but system stayed in band."
@@ -93,7 +93,7 @@ def test_mutation_gyro_sign_diverges(cfg):
 def test_mutation_mixer_sign_diverges(cfg):
     """mixer_sign=-1: M1/M2 roles swapped -> positive feedback -> diverges."""
     cfg["vehicle"]["signs"]["mixer_sign"] = -1
-    core = ControlCore(cfg)
+    core = ControlCore(cfg["vehicle"], cfg["flight_plan"])
     phis = _simulate(core)
     assert not _in_band(phis), (
         "Expected divergence with mixer_sign=-1 but system stayed in band."
@@ -103,7 +103,7 @@ def test_mutation_mixer_sign_diverges(cfg):
 def test_mutation_err_sign_diverges(cfg):
     """err_sign=-1: angle error inverted -> outer loop drives away from setpoint."""
     cfg["vehicle"]["signs"]["err_sign"] = -1
-    core = ControlCore(cfg)
+    core = ControlCore(cfg["vehicle"], cfg["flight_plan"])
     phis = _simulate(core)
     assert not _in_band(phis), (
         "Expected divergence with err_sign=-1 but system stayed in band."

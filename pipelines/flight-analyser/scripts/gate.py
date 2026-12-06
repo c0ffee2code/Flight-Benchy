@@ -23,7 +23,7 @@ only when at least the "truncated" check passes (i.e. log.csv has >= 5 rows).
 
 Checks (run in order):
 
-  files-missing log.csv or config.json not present in the run folder.
+  files-missing log.csv or any of vehicle.json, flight_plan.json, bench.json, specification.json not present in the run folder.
                 Exits immediately — remaining checks cannot run.
 
   log-truncated log.csv has fewer than 5 rows — SD write likely interrupted.
@@ -57,7 +57,7 @@ from configuration_loader import load_configuration     # noqa: E402
 from flight_data_loader import load_raw_rows            # noqa: E402
 from specification_loader import load_specification      # noqa: E402
 
-# Start-angle tolerance (the expected start angle comes from bench.start_angle_deg in config.json)
+# Start-angle tolerance (the expected start angle comes from start_angle_deg in bench.json)
 _START_TOLERANCE_DEG     = bench_contracts.START_TOLERANCE_DEG
 
 # Power-cut thresholds
@@ -140,7 +140,6 @@ def main():
 
     run_dir  = Path(sys.argv[1])
     csv_path = run_dir / "log.csv"
-    cfg_path = run_dir / "config.json"
 
     checks = []
     result = {"passed": True, "checks": checks}
@@ -156,7 +155,9 @@ def main():
 
     missing = [name for name, path in [
         ("log.csv",            csv_path),
-        ("config.json",        cfg_path),
+        ("vehicle.json",       run_dir / "vehicle.json"),
+        ("flight_plan.json",   run_dir / "flight_plan.json"),
+        ("bench.json",         run_dir / "bench.json"),
         ("specification.json", run_dir / "specification.json"),
     ] if not path.exists()]
     if missing:

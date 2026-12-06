@@ -1,10 +1,10 @@
 """
-deploy.py -- upload config.json + specification.json (and optionally all source files) to the Pico, then reset it
+deploy.py -- upload vehicle.json + flight_plan.json (and optionally all source files) to the Pico, then reset it
 
 Run from project root:
   python pipelines/flight-runner/scripts/deploy.py [--full] [--session NAME]
 
-  (no flag)       Upload config.json + specification.json -- use for config tuning between runs
+  (no flag)       Upload vehicle.json + flight_plan.json -- use for config tuning between runs
   --full          Also upload all source files -- use after code changes
   --session NAME  Also upload session_name.txt, the SD folder name of the next flight (set by run.py)
 
@@ -55,8 +55,8 @@ SOURCE_FILES = [
 STALE_REMOTE_FILES = ["main.py", "ui.py", "motor_throttle_group.py", "pcf8523.py", "decode_tally.py", "as5600.py"]
 
 CONFIG_FILES = [
-    ("config.json",        "config.json"),
-    ("specification.json", "specification.json"),
+    ("vehicle.json",     "vehicle.json"),
+    ("flight_plan.json", "flight_plan.json"),
 ]
 
 

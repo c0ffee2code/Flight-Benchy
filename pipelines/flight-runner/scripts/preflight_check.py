@@ -5,7 +5,7 @@ Run from project root:
   python pipelines/flight-runner/scripts/preflight_check.py <session folder>
 
 Reads, from the session folder: preflight_sweep.log (the flight Pico's console from preflight_sweep.py) and
-preflight_encoder_stream.txt (the wingman's recording, record_encoder.py); and config.json from the project root.
+preflight_encoder_stream.txt (the wingman's recording, record_encoder.py); and the configuration files (vehicle.json, flight_plan.json, bench.json) from the project root.
 Writes preflight.json, preflight_imu.csv and preflight_encoder.csv into the folder. Exit 0 when no check failed.
 
 The IMU is converted to angle and rate by the flight controller's own ControlCore, so the sweep is judged on exactly
@@ -33,10 +33,10 @@ sys.path.insert(0, str(ROOT / "pipelines" / "flight-analyser" / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import bench_contracts  # noqa: E402
+import check_config  # noqa: E402
 import encoder_stream  # noqa: E402
 from core.control import ControlCore  # noqa: E402
 
-CONFIG_PATH = ROOT / "config.json"
 SWEEP_LOG_FILE = "preflight_sweep.log"
 STREAM_FILE = "preflight_encoder_stream.txt"
 RESULT_FILE = "preflight.json"
@@ -119,7 +119,7 @@ def check(sweep_text, stream_text, cfg):
     enc_deg = encoder_stream.angles_deg(stream, encoder["axis_center"], encoder["invert"])
     start_angle = cfg["bench"]["start_angle_deg"]
 
-    core = ControlCore(cfg)
+    core = ControlCore(cfg["vehicle"], cfg["flight_plan"])
     t_ms = np.array([s[0] for s in samples], dtype=float)
     imu_roll = np.array([core.imu_roll(s[2], s[3]) for s in samples])
     gyro_x = np.array([core.gyro_rate(s[4]) for s in samples])
@@ -184,7 +184,7 @@ def main():
     if len(sys.argv) != 2:
         sys.exit("Usage: preflight_check.py <session folder>")
     folder = Path(sys.argv[1])
-    cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+    cfg = check_config.load_config()
     try:
         summary, imu_csv, enc_csv = check((folder / SWEEP_LOG_FILE).read_text(encoding="utf-8", errors="replace"),
                                           (folder / STREAM_FILE).read_text(encoding="utf-8", errors="replace"), cfg)

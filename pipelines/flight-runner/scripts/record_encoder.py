@@ -10,7 +10,7 @@ until the line drops, and streams the samples over USB. This script saves that s
 "Recording" once the board program is running (run.py waits for it before it starts the flight Pico), and exits
 0 when the recording is complete and valid (encoder_stream.parse_stream), 1 otherwise.
 
-The sampling rate is bench.encoder.sample_hz in config.json; the wingman's wiring is below.
+The sampling rate is encoder.sample_hz in bench.json; the wingman's wiring is below.
 """
 import argparse
 import json
@@ -30,7 +30,7 @@ import encoder_stream  # noqa: E402
 import start_line  # noqa: E402  (START_PIN only; make() is the flight Pico's)
 import wingman_board  # noqa: E402
 
-CONFIG_PATH = ROOT / "config.json"
+BENCH_PATH = ROOT / "bench.json"
 
 # The AS5600 on the wingman: I2C bus 0
 WINGMAN_ENCODER_SDA = 0
@@ -96,8 +96,8 @@ def main():
     parser.add_argument("--no-upload", action="store_true")
     args = parser.parse_args()
 
-    cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
-    period_us = 1_000_000 // cfg["bench"]["encoder"]["sample_hz"]
+    bench = json.loads(BENCH_PATH.read_text(encoding="utf-8"))
+    period_us = 1_000_000 // bench["encoder"]["sample_hz"]
 
     port = wingman_board.find_port()
     if port is None:

@@ -1,4 +1,4 @@
-"""PC-side pieces of a run: the deploy list, the encoder merge into a pulled session, loading older configs."""
+"""PC-side pieces of a run: the deploy list, the encoder merge into a pulled session, loading the configuration."""
 import json
 import struct
 import sys
@@ -27,15 +27,22 @@ def test_the_flight_pico_gets_no_encoder_driver():
     assert all(remote != "as5600.py" for _, remote in deploy.SOURCE_FILES)
 
 
+def write_config_files(folder, cfg):
+    for name in ("vehicle", "flight_plan", "bench"):
+        (folder / (name + ".json")).write_text(json.dumps(cfg[name]), encoding="utf-8")
+
+
 def pulled_session(folder, cfg, stream_text=None, device=None):
-    """A session folder as pull_flights.py leaves it before the merge: log.csv, config.json, session.json."""
+    """A session folder as pull_flights.py leaves it before the merge: log.csv, vehicle.json, flight_plan.json, session.json.
+
+    The bench's files are written by place_bench_files in a real pull; here the test writes them itself."""
     rows = []
     for t_ms in (100_010, 100_020, 100_030):
         values = [t_ms] + [0.0] * 19 + [200, 210, 200, 210, 3, 4, 0, 0, 0, 0]
         rows.append(struct.pack(pull_flights._LOG_RECORD_FMT, *values))
     log_csv = pull_flights._decode_log_bin(b"".join(rows))
     (folder / encoder_stream.LOG_CSV_FILE).write_text(log_csv, encoding="utf-8")
-    (folder / "config.json").write_text(json.dumps(cfg), encoding="utf-8")
+    write_config_files(folder, cfg)
     manifest = {"session": folder.name, "device": {"line_high_ticks_ms": 100_000} if device is None else device}
     (folder / pull_flights.MANIFEST_FILE).write_text(json.dumps(manifest), encoding="utf-8")
     if stream_text is not None:
@@ -69,6 +76,17 @@ def test_pull_merges_enc_roll_into_the_log(tmp_path, cfg):
     assert manifest["device"]["line_high_ticks_ms"] == 100_000
 
 
+def test_merge_reads_the_encoder_settings_from_the_sessions_bench_json(tmp_path, cfg):
+    pulled_session(tmp_path, cfg, flat_stream(cfg))
+    bench = dict(cfg["bench"], encoder=dict(cfg["bench"]["encoder"], axis_center=cfg["bench"]["encoder"]["axis_center"] + 100))
+    (tmp_path / "bench.json").write_text(json.dumps(bench), encoding="utf-8")
+
+    pull_flights.merge_encoder(tmp_path)
+
+    body = (tmp_path / encoder_stream.LOG_CSV_FILE).read_text(encoding="utf-8").splitlines()[1:]
+    assert all(row.split(",")[1] != "0.000" for row in body)
+
+
 def test_invalid_recording_leaves_the_log_alone_and_says_why(tmp_path, cfg):
     log_csv = pulled_session(tmp_path, cfg, "OKSTART sda=0\nE 0 0 1\n")
     pull_flights.merge_encoder(tmp_path)
@@ -94,15 +112,32 @@ def test_recording_shorter_than_the_log_is_refused(tmp_path, cfg):
     assert "outside the encoder recording" in manifest_of(tmp_path)["record_failure"]
 
 
-def test_analyser_loads_configs_from_before_the_split(tmp_path, cfg):
-    old = json.loads(json.dumps(cfg))
-    old["bench"]["telemetry"] = old["vehicle"].pop("telemetry")
-    old["bench"]["sensor_orientation"] = {"encoder_invert": True, "imu_invert": False}
-    del old["vehicle"]["sensor_orientation"]
-    (tmp_path / "config.json").write_text(json.dumps(old), encoding="utf-8")
-    assert load_configuration(tmp_path).telemetry.sample_every == cfg["vehicle"]["telemetry"]["sample_every"]
-
-
 def test_analyser_loads_the_current_config(tmp_path, cfg):
-    (tmp_path / "config.json").write_text(json.dumps(cfg), encoding="utf-8")
-    assert load_configuration(tmp_path).start_angle_deg == cfg["bench"]["start_angle_deg"]
+    write_config_files(tmp_path, cfg)
+    loaded = load_configuration(tmp_path)
+    assert loaded.start_angle_deg == cfg["bench"]["start_angle_deg"]
+    assert loaded.setpoint_roll_deg == cfg["flight_plan"]["setpoint"]["roll_deg"]
+    assert loaded.telemetry.sample_every == cfg["vehicle"]["telemetry"]["sample_every"]
+
+
+def test_analyser_refuses_a_run_folder_without_bench_json(tmp_path, cfg):
+    write_config_files(tmp_path, cfg)
+    (tmp_path / "bench.json").unlink()
+    with pytest.raises(SystemExit, match="bench.json not found"):
+        load_configuration(tmp_path)
+
+
+def test_pull_places_the_bench_files_raw_from_the_project_root(tmp_path):
+    pull_flights.place_bench_files(tmp_path)
+    for name in pull_flights.BENCH_FILES:
+        assert (tmp_path / name).read_bytes() == (pull_flights.ROOT / name).read_bytes()
+
+
+def test_pull_keeps_bench_files_already_in_the_session(tmp_path):
+    (tmp_path / "bench.json").write_text("{}", encoding="utf-8")
+    pull_flights.place_bench_files(tmp_path)
+    assert (tmp_path / "bench.json").read_text(encoding="utf-8") == "{}"
+
+
+def test_required_files_on_the_sd_card_are_the_vehicles_own():
+    assert set(pull_flights.REQUIRED_FILES) == {"vehicle.json", "flight_plan.json", "log.bin"}

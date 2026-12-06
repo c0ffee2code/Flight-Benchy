@@ -26,14 +26,14 @@ Thrust pushes the motor's end **down**. Every angle in code, config and telemetr
 
 | Motor | GPIO | Lever end | Encoder angle with that end at the restrictor |
 |-------|------|-----------|-----------------------------------------------|
-| M1    | 6    | M1 end    | positive (`bench.start_angle_deg` in config.json) |
+| M1    | 6    | M1 end    | positive (`start_angle_deg` in `bench.json`) |
 | M2    | 7    | M2 end    | negative |
 | M3    | 8    | M1 end    | follows M1 |
 | M4    | 9    | M2 end    | follows M2 |
 
 - Positive angle: M1 end lower. Negative angle: M2 end lower.
 - To raise a low M1 end, give M2 (and M4) more throttle.
-- Sensor signs are set in `vehicle.sensor_orientation.imu_invert` (covers roll and gyro, the same physical axis) and `bench.encoder.invert`. Control-law signs are set in `vehicle.signs`. There are no hardcoded negations.
+- Sensor signs are set in `vehicle.sensor_orientation.imu_invert` in `vehicle.json` (covers roll and gyro, the same physical axis) and `encoder.invert` in `bench.json`. Control-law signs are set in `vehicle.signs`. There are no hardcoded negations.
 - The preflight sweep checks the signs and the motor-to-end mapping from the encoder before every flight; after a reassembly it is run on its own (`pipelines/flight-runner/preflight.py`).
 
 ### Pin assignments
@@ -42,8 +42,8 @@ Flight Pico:
 
 | GPIO | Function |
 |------|----------|
-| 4, 5 | I2C bus 0 SDA, SCL: BNO085 (`0x4A`), on the PiCowbell Stemma QT pins |
 | 2, 3 | BNO085 reset, interrupt |
+| 4, 5 | I2C bus 0 SDA, SCL: BNO085 (`0x4A`), on the PiCowbell Stemma QT pins |
 | 6-9 | Motors 1-4 DShot (ESC channels 1-4) |
 | 15 | Wingman start line: high from just before arming until the motors are stopped |
 | 16-19 | SD card on SPI0: MISO, CS, SCK, MOSI |
@@ -65,7 +65,7 @@ bench's `start_line.py` (GPIO 15) and `pipelines/flight-runner/scripts/record_en
   - The outer angle loop runs on the BNO085 game rotation vector. A feedforward term predicts the current angle from the measured report lag plus a fixed actuator lag (DR-006).
   - The inner rate loop runs on the calibrated gyroscope. Its rates come from `vehicle.loops.{angle|rate}.frequency_hz` (DR-008, DR-010).
   - `LeverMixer` turns the output into differential thrust: M3 gets M1's command, M4 gets M2's.
-- **Flight (`flight_controller/src/flight.py`).** The inner loop runs on IMU data delivery: no new gyro sample, no cycle. Fuses abort a run on IMU staleness and on a control direction that diverges under saturation. The flight controller has no encoder: it reads only the `session` and `vehicle` sections of the config (DR-018).
+- **Flight (`flight_controller/src/flight.py`).** The inner loop runs on IMU data delivery: no new gyro sample, no cycle. Fuses abort a run on IMU staleness and on a control direction that diverges under saturation. The flight controller has no encoder: it reads only `vehicle.json` and `flight_plan.json` (DR-018).
 - **Motors (`flight_controller/src/motors.py`, DShot driver in `dependencies/DShot`).**
   - Four bidirectional DShot600 motors use PIO state-machine pairs (0,1), (2,3) in PIO0 and (4,5), (6,7) in PIO1.
   - The driver's `update()` runs on Core 1 every 1045 µs.
@@ -91,12 +91,13 @@ Each run starts with the **M1 end down** on the restrictor. The controller lifts
 ### Session folders and config
 
 A run's SD folder `/sd/flights/<session>/` is named by the PC (`session_name.txt`) and holds:
-- raw copies of `config.json` and `specification.json`;
+- raw copies of the vehicle's own configuration files, `vehicle.json` and `flight_plan.json`;
 - the telemetry log: `log.tmp` while the run is recording, `log.bin` after a clean close;
 - `meta.txt` (outcome and device facts);
 - `crash.log`, written only after a failure.
 
 `pull_flights.py` copies it to `test_runs/flights/<session>/`:
+- it adds `bench.json` and `specification.json`, copied raw from the project root (the vehicle never holds them);
 - it decodes `log.bin` to `log.csv`, including `ERPM_M1..M4`;
 - it folds `meta.txt` into `session.json`;
 - it inserts `ENC_ROLL` into `log.csv` from the wingman's recording (`encoder_stream.txt`, kept at full rate in
@@ -108,10 +109,12 @@ A run's SD folder `/sd/flights/<session>/` is named by the PC (`session_name.txt
 
 The analysis lands in `analysis/`.
 
-`config.json` (project root) is the single source of truth, uploaded before each run and copied raw into the run folder. It has three sections:
-- `session`: `duration_s`, `setpoint`;
-- `vehicle`: `loops`, `motor`, `feedforward`, `signs`, `sensor_orientation`, `telemetry` (the flight log). The flight controller reads only this section and `session`;
-- `bench`: `start_angle_deg`, `encoder` (`axis_center`, `invert`, `sample_hz`), read by the PC and the wingman.
+The configuration is three files at the project root, each the source of truth for its own keys and each copied raw, never re-serialised:
+- `vehicle.json`: `loops`, `motor`, `feedforward`, `signs`, `sensor_orientation`, `telemetry` (the flight log). Uploaded to the Pico and copied into the SD run folder; read by the flight controller;
+- `flight_plan.json`: `duration_s`, `setpoint`. Uploaded and copied the same way; read by the flight controller;
+- `bench.json`: `start_angle_deg`, `encoder` (`axis_center`, `invert`, `sample_hz`), read by the PC and the wingman. Never uploaded to the flight Pico; the PC places it in the session folder at pull time.
+
+`specification.json` (the acceptance thresholds) stays at the project root and is placed in the session folder the same way. `check_config.py` validates all three configuration files.
 
 ## Roadmap
 
@@ -127,7 +130,7 @@ BNO085 sensor calibration (accel, gyro, magnetometer) and all-axes tare complete
 
 ### M2a: Telemetry logging (black box) — DONE
 
-Timestamped CSV logging to SD card via SD card breakout + PCF8523 RTC breakout. Each run creates a folder (`/sd/flights/YYYY-MM-DD_hh-mm-ss/`) containing `log.csv` and `config.json` (raw copy of the deployed config — source of truth for analysis). `ticks_ms` provides precise row timing. See [DR-002](decision/DR-002-telemetry-logging.md).
+Timestamped CSV logging to SD card via SD card breakout + PCF8523 RTC breakout. Each run creates a folder (`/sd/flights/YYYY-MM-DD_hh-mm-ss/`) containing `log.csv`, `vehicle.json` and `flight_plan.json` (raw copies of the deployed config — source of truth for analysis). `ticks_ms` provides precise row timing. See [DR-002](decision/DR-002-telemetry-logging.md).
 
 Motor pins reassigned from GPIO 4/5 → 6/7 → 10/11 (freeing GPIO 4/5 for PCF8523 RTC, then RGB LED pins), and later to GPIO 6-9 for the four-motor ESC once the Display Pack was removed (DR-017).
 
@@ -229,8 +232,8 @@ Code done; bench verification and retuning for the new motors are pending. The t
 ### Bench and vehicle separation — IN PROGRESS (2026-12-04)
 
 First step towards flying without the bench ([DR-018](decision/DR-018-bench-and-vehicle-separation.md)):
-- The flight code moved to `flight_controller/` (`src/` for everything that flies, `tests/` for its tests), which will become its own repository. It reads only the `session` and
-  `vehicle` config sections.
+- The flight code moved to `flight_controller/` (`src/` for everything that flies, `tests/` for its tests), which will become its own repository. It reads only `vehicle.json` and
+  `flight_plan.json`.
 - The AS5600 moved to the wingman. It is recorded from the start line and merged into `log.csv` on the PC.
 - The in-flight gyro/encoder sign fuse is replaced by a preflight sweep before every flight. Each motor pushes its end
   down, and the PC checks the motor mapping and the IMU against the encoder.
@@ -280,7 +283,9 @@ See [DR-001, "Test Bench vs Real Drone" section](decision/DR-001-pid-lever-stabi
 ## Project Structure
 
 ```
-├── config.json              # Active configuration (session, vehicle, bench)
+├── vehicle.json             # Vehicle configuration (loops, motor, signs, telemetry)
+├── flight_plan.json         # Flight plan (duration, setpoint)
+├── bench.json               # Bench configuration (start angle, encoder)
 ├── specification.json       # KPI acceptance thresholds
 ├── flight_controller/       # The vehicle (future own repository)
 │   ├── src/                 # Everything that flies on the drone, deployed to the flight Pico
@@ -304,7 +309,7 @@ See [DR-001, "Test Bench vs Real Drone" section](decision/DR-001-pid-lever-stabi
 ├── dependencies/            # Git submodules: AS5600, BNO085, DShot (driver + DShot test bench), PCF8523
 ├── tests/                   # PC tests of the pipelines and their contract with the Pico (pytest)
 ├── tools/                   # Pico utilities: tare.py (IMU tare), clear_sd.py
-├── test_runs/flights/       # One folder per run: session.json, run.log, config, log.csv, analysis/
+├── test_runs/flights/       # One folder per run: session.json, run.log, vehicle/flight_plan/bench/specification json, log.csv, analysis/
 ├── tuning/                  # Tuning session logs
 ├── ideas/                   # IDEA-NNN improvement proposals
 ├── decision/                # Decision Records (DR-001 to DR-018)
@@ -318,7 +323,7 @@ Clone with submodules:
 git clone --recurse-submodules <repo-url>
 ```
 
-- **Deploy:** `python pipelines/flight-runner/scripts/deploy.py --full` uploads the source, the drivers and the config to the Pico, then hard-resets it. Without `--full` it uploads the config only. The file list lives in `deploy.py`.
+- **Deploy:** `python pipelines/flight-runner/scripts/deploy.py --full` uploads the source, the drivers and `vehicle.json` + `flight_plan.json` to the Pico, then hard-resets it. Without `--full` it uploads those two files only. The file list lives in `deploy.py`.
 - **Run a flight:** `python pipelines/flight-runner/run.py`. It names the session, validates the config, checks the wingman, deploys the config, runs the preflight sweep, runs the flight with the encoder recorded, pulls the telemetry, merges the encoder and analyses it. Its result is one JSON line.
 - **Preflight on its own** (after a reassembly): `python pipelines/flight-runner/preflight.py`.
 - **Check the motors:** `python pipelines/flight-runner/scripts/pico_run.py pipelines/flight-runner/scripts/motor_check.py`. It spins each motor alone and reports its eRPM.

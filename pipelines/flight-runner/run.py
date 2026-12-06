@@ -37,6 +37,7 @@ from pathlib import Path
 
 SCRIPTS = Path(__file__).parent / "scripts"
 sys.path.insert(0, str(SCRIPTS))
+import check_config  # noqa: E402
 import deploy  # noqa: E402  (scripts/ is not a package)
 import encoder_stream  # noqa: E402
 import record_encoder  # noqa: E402
@@ -201,7 +202,7 @@ def main():
     session = session_name(started)
     folder = FLIGHTS_DIR / session
     folder.mkdir(parents=True, exist_ok=False)
-    config_bytes = (ROOT / "config.json").read_bytes()
+    config_bytes = b"".join((ROOT / (name + ".json")).read_bytes() for name in check_config.CONFIG_NAMES)
     commit, dirty = git_state()
     manifest = build_manifest(session, started, sys.argv, commit, dirty, config_bytes)
     write_manifest(folder, manifest)
@@ -222,8 +223,8 @@ def main():
     # Validated on the PC before anything is loaded into the Pico
     pc_step([PYTHON, str(SCRIPTS / "check_config.py")], "check_config")
 
-    config = json.loads(config_bytes)
-    duration_s = config["session"]["duration_s"]
+    config = check_config.load_config()
+    duration_s = config["flight_plan"]["duration_s"]
     preallocate_bytes = config["vehicle"]["telemetry"].get("preallocate_bytes", 0)
     flight_timeout = int(duration_s) + FLIGHT_OVERHEAD_S + preallocate_bytes // SD_FILL_BYTES_PER_S
 
@@ -232,7 +233,7 @@ def main():
         start_failure("wingman", f"the wingman Pico (ID {record_encoder.wingman_board.WINGMAN_ID}) is not connected")
 
     if not quiet_deploy(full=False, session=session):
-        start_failure("deploy", "config/session upload or reset failed")
+        start_failure("deploy", "configuration/session upload or reset failed")
 
     # Preflight sweep: the deploy's reset left a fresh interpreter for arming
     failure = run_preflight(folder)

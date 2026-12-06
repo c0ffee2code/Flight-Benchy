@@ -45,12 +45,13 @@ class ControlCore:
     Post-step state is readable via last_* attributes and the pid/mixer objects.
     """
 
-    def __init__(self, cfg):
+    def __init__(self, vehicle, flight_plan):
         """
-        cfg : dict
-            Full config.json contents.
+        vehicle : dict
+            Contents of vehicle.json.
+        flight_plan : dict
+            Contents of flight_plan.json.
         """
-        vehicle   = cfg["vehicle"]
         rate_hz   = vehicle["loops"]["rate"]["frequency_hz"]
         angle_hz  = vehicle["loops"]["angle"]["frequency_hz"]
         apid_cfg  = vehicle["loops"]["angle"]["pid"]
@@ -63,7 +64,7 @@ class ControlCore:
         self._outer_ticks    = rate_hz // angle_hz
         self.outer_period_s  = self._outer_ticks / rate_hz  # float division
         self._actuator_lag_s = ff_cfg["actuator_lag_ms"] / 1000.0
-        self._setpoint       = cfg["session"]["setpoint"]["roll_deg"]
+        self._setpoint       = flight_plan["setpoint"]["roll_deg"]
         self._imu_sign      = -1 if orient["imu_invert"] else 1
 
         self._gyro_sign  = int(signs["gyro_sign"])

@@ -9,6 +9,9 @@ a successful byte-exact transfer. No confirmation prompt. A run counts as
 pulled once its local folder has log.csv (run.py creates the folder with
 session.json before the flight).
 
+The run folder on the SD card holds the vehicle's files (vehicle.json, flight_plan.json), the log and meta.txt;
+the PC adds bench.json and specification.json from the project root, copied raw.
+
 The flight Pico has no encoder: when the session folder holds the wingman's
 recording (encoder_stream.txt, written by run.py), ENC_ROLL is merged into
 log.csv here, so a session pulled again by hand is merged the same way. The
@@ -26,6 +29,7 @@ script — do not run this during a live stabilisation session.
 import base64
 import json
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -82,9 +86,10 @@ COM_PORT   = "COM7"
 REMOTE_DIR = "/sd/flights"
 LOCAL_DIR  = Path("test_runs/flights")
 
-REQUIRED_FILES = ('config.json', 'specification.json', 'log.bin')
+REQUIRED_FILES = ('vehicle.json', 'flight_plan.json', 'log.bin')
 OPTIONAL_FILES = ('meta.txt', 'crash.log')   # meta.txt: device facts; crash.log: only after a failure
 MANIFEST_FILE  = 'session.json'
+BENCH_FILES    = ('bench.json', 'specification.json')   # placed in the session folder by the PC, from the project root
 
 # -- Pico-side SD mount boilerplate --------------------------------------------
 _SD_MOUNT = """\
@@ -270,6 +275,17 @@ def fold_device_meta(dest, meta_bytes):
     path.write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
 
 
+def place_bench_files(dest):
+    """Copy the bench's own files from the project root into the session folder, raw.
+
+    The flight Pico never holds them: the run folder on the SD card has the vehicle's files only. A file already
+    in the folder stays, so a session pulled again by hand keeps the bench files it was recorded with.
+    """
+    for name in BENCH_FILES:
+        if not (dest / name).exists():
+            shutil.copyfile(ROOT / name, dest / name)
+
+
 def merge_encoder(dest):
     """Insert the wingman's encoder recording into log.csv (encoder_stream.merge_session) and record the outcome.
 
@@ -325,6 +341,7 @@ def fetch(new_ids, transfer_timeout=120):
                     fold_device_meta(dest, data)
                 else:
                     (dest / fname).write_bytes(data)
+            place_bench_files(dest)
             merge_encoder(dest)
             ok.append(fid)
             print(f"  OK   {fid}")

@@ -48,7 +48,9 @@ The vehicle's one hook for a bench is the start line output (section 6).
 ### Control core
 
 `ControlCore` is a cascaded controller driven once per inner cycle with raw IMU values (quaternion components, the
-gyroscope's x reading, the elapsed time, the measured report lag of the rotation vector).
+gyroscope's x reading, the elapsed time, the measured report lag of the rotation vector). It is built as
+`ControlCore(vehicle, flight_plan)` from the two parsed configuration files, each a plain dictionary; it never sees
+a bench file or a merged dictionary.
 
 - The outer angle loop runs every `rate frequency / angle frequency` inner cycles. It computes the angle error from the
   roll angle plus a feedforward lead (measured report lag plus a fixed actuator lag times the roll rate), minus the
@@ -129,6 +131,9 @@ Rules:
 
 - The vehicle reads these two files and no others. The bench's `bench.json` and the acceptance `specification.json` are
   not its business.
+- `ControlCore` takes the two files as two arguments: `ControlCore(vehicle, flight_plan)`.
+- The tests keep configuration files of their own under `tests/fixtures/` (`vehicle.json`, `flight_plan.json`); the test
+  fixture reads only those, so nothing outside this folder is on the test path.
 - At the start of a run the vehicle copies its own two files, byte for byte, into the run folder on the SD card. It
   never re-serialises them and never copies a file it does not own.
 - Angle convention: every angle in configuration and telemetry has one sign convention, set by the frame; for the lever,
@@ -191,16 +196,8 @@ The folder is to become its own repository, with the bench consuming it as a sub
 
 Not settled by the code as it stands:
 
-- **The control core reads the whole configuration.** `ControlCore` takes one dictionary and reads `session` as well as
-  `vehicle`. With two files it needs the two merged, or two arguments. Which, and what the merged shape is called, is
-  open.
 - **Profile selection.** `flight_plan.json` has a profile field in the plan, but nothing selects a mixer by profile yet:
   the control core builds the lever mixer directly. The field's values and where the choice is made are open.
-- **The code copies `specification.json` today.** The run-folder copy in the SD sink reads both `config.json` and
-  `specification.json` from the Pico's flash. Under the contract above it copies only the vehicle's own files; the
-  acceptance specification reaches the run folder on the PC.
-- **The tests read the project's configuration.** The test fixture loads the run configuration from the bench's project
-  root, which breaks the self-containment rule. The vehicle needs a configuration of its own for its tests.
 - **Imports from the DShot test bench.** The flight program imports `core1_runner` and `start_line`, which live in the
   DShot test bench submodule, not in the DShot driver. Whether they move into the vehicle's `src/` or stay a
   dependency is open.

@@ -30,7 +30,7 @@ MAX_RECORD_S = 500
 LINE_HIGH_OVERHEAD_S = 60   # start line high beyond duration_s: arming (up to its timeout), settle, prespin, stop
 ENCODER_CSV_FILE = "encoder.csv"
 LOG_CSV_FILE = "log.csv"
-CONFIG_FILE = "config.json"
+BENCH_FILE = "bench.json"
 ENCODER_CSV_HEADER = ("INDEX", "T_MS", "T_US", "RAW", "ENC_ROLL")
 REASON_ENDED = "ended"
 
@@ -158,7 +158,7 @@ def encoder_csv(stream, enc_t_ms, enc_deg):
 def merge_session(folder, line_high_ticks_ms):
     """Merge a pulled session's encoder recording: write encoder.csv and insert ENC_ROLL into log.csv.
 
-    Uses the session's own config.json (the run's source of truth). Returns the recording's facts. Raises
+    Uses the session's own bench.json (the run's source of truth for the encoder). Returns the recording's facts. Raises
     ValueError when there is no recording, it is incomplete, or it does not cover every logged row; log.csv is
     then left as it was.
     """
@@ -168,7 +168,7 @@ def merge_session(folder, line_high_ticks_ms):
     stream = parse_stream(stream_path.read_text(encoding="utf-8", errors="replace"))
     if not stream.valid:
         raise ValueError("encoder recording invalid: " + "; ".join(stream.problems))
-    encoder = json.loads((folder / CONFIG_FILE).read_text(encoding="utf-8"))["bench"]["encoder"]
+    encoder = json.loads((folder / BENCH_FILE).read_text(encoding="utf-8"))["encoder"]
     enc_t_ms = flight_times_ms(stream, line_high_ticks_ms)
     enc_deg = angles_deg(stream, encoder["axis_center"], encoder["invert"])
     log_path = folder / LOG_CSV_FILE

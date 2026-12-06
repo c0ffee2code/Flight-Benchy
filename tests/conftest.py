@@ -16,5 +16,7 @@ import pytest
 
 @pytest.fixture
 def cfg():
-    with open(Path(__file__).parent.parent / "config.json") as f:
-        return json.load(f)
+    """The project's three configuration files, keyed by file name without extension."""
+    root = Path(__file__).parent.parent
+    return {name: json.loads((root / (name + ".json")).read_text(encoding="utf-8"))
+            for name in ("vehicle", "flight_plan", "bench")}

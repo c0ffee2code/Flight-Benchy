@@ -1,7 +1,7 @@
 # Run Flight
 
 Runs a complete flight from the PC: tests, config check, names the session, checks the
-wingman is connected, deploys config + session name (hard reset), runs the preflight sweep
+wingman is connected, deploys the vehicle files + session name (hard reset), runs the preflight sweep
 (each motor pushes its end down; the PC checks the IMU against the wingman's encoder),
 runs the flight with the wingman recording the encoder, pulls the SD session, merges the
 encoder into log.csv, and analyses it. A `preflight` failure means the bench did not pass

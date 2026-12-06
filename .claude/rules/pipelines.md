@@ -14,7 +14,7 @@ The DShot test bench (`dependencies/DShot`, its `scripts/run_session.py`) is the
   PC's. (DR-017)
 - **The session folder and `session.json` are created first**, before tests, validation or deploy, so every later failure
   is recorded with its session (`start_failure`, `pull_failure`).
-- **The config is validated on the PC before anything is loaded into the Pico.** The checks are the Pico's own pure
+- **The configuration (`vehicle.json`, `flight_plan.json`, `bench.json`) is validated on the PC before anything is loaded into the Pico.** The checks are the Pico's own pure
   functions from `flight_controller/src/core/control.py`. The driver's limits are read from its source, never copied.
 - **Every script that arms the motors runs in a fresh interpreter**: hard reset first (`deploy.hard_reset()`,
   `pico_run.py`). In a reused interpreter every bidirectional DShot capture reads zero and arming never completes.
@@ -28,7 +28,7 @@ The DShot test bench (`dependencies/DShot`, its `scripts/run_session.py`) is the
 ## Analysing a flight (`pipelines/flight-analyser/`)
 
 - **Stage order is sequencing only, never a data dependency.** Each stage reads `log.csv` and the config through the shared
-  loaders (`flight_data_loader.py`, `configuration_loader.py`). A quantity two stages need belongs in a loader. No stage
+  loaders (`flight_data_loader.py`, `configuration_loader.py`, which reads the three configuration files of the run folder). A quantity two stages need belongs in a loader. No stage
   reads another stage's output file.
 - **Forensic before judging.** Plots render unconditionally, before any stage that can fail the run, so a hard fail still
   leaves its visual record.

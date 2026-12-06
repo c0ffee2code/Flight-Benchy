@@ -4,7 +4,7 @@ Report layer -- human-readable summary for the operator.
 Human view only. All data is available in gate.json, verdict.json, and diagnose.json.
 This file adds no information beyond what those files contain.
 
-Reads gate.json, verdict.json, diagnose.json, config.json, and specification.json from the
+Reads gate.json, verdict.json, diagnose.json, the configuration files, and specification.json from the
 run folder. Renders templates/flight_analysis.md via string.Template substitution.
 Acceptance levels are computed on-the-fly from specification.json -- never persisted.
 
@@ -202,7 +202,7 @@ def build_report(run_folder_str):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Write summary.md from gate.json, verdict.json, diagnose.json, and config.json",
+        description="Write summary.md from gate.json, verdict.json, diagnose.json, and the configuration files",
     )
     parser.add_argument("run_folder",
                         help="Path to run folder, e.g. test_runs/flights/2026-05-20_14-30-00")

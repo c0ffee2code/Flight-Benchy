@@ -1,16 +1,17 @@
 """
-check_config.py -- validate config.json on the PC, before anything is loaded into the Pico.
+check_config.py -- validate the configuration files on the PC, before anything is loaded into the Pico.
 
 Run from project root:
   python pipelines/flight-runner/scripts/check_config.py
 
+The configuration is three files at the project root: vehicle.json, flight_plan.json and bench.json.
 Applies the same checks the Pico would, so a config that would be refused is
 refused here, before any deploy, reset or motor spin:
-  - session.duration_s is set
-  - ControlCore accepts the config (base_throttle +/- rate output_limit inside [throttle_min, throttle_max])
+  - flight_plan.duration_s is set
+  - ControlCore accepts vehicle.json and flight_plan.json (base_throttle +/- rate output_limit inside [throttle_min, throttle_max])
   - [throttle_min, throttle_max] lies inside the throttles the DShot driver accepts
   - the flight log settings (vehicle.telemetry) are sane
-  - the bench section has what the encoder recorder on the wingman and the PC merge need
+  - bench.json has what the encoder recorder on the wingman and the PC merge need
 
 The driver's limits are read from its source (motor_group.py imports
 micropython and cannot be imported on the PC), so they are never copied here.
@@ -29,11 +30,16 @@ from core.control import ControlCore, assert_dshot_range  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import encoder_stream  # noqa: E402
 
-CONFIG_PATH = ROOT / "config.json"
+CONFIG_NAMES = ("vehicle", "flight_plan", "bench")   # each is <name>.json at the project root
 MOTOR_GROUP_PATH = ROOT / "dependencies" / "DShot" / "driver" / "motor_group.py"
 
 ENCODER_COUNTS = 4096          # AS5600: 12-bit angle
 ENCODER_MAX_SAMPLE_HZ = 1000   # a chosen bound, not a measured limit of the recorder
+
+
+def load_config(root=ROOT):
+    """The three configuration files from root, keyed by file name without extension."""
+    return {name: json.loads((root / (name + ".json")).read_text(encoding="utf-8")) for name in CONFIG_NAMES}
 
 
 def driver_constant(name, source):
@@ -50,29 +56,29 @@ def dshot_limits():
 
 
 def validate_bench(cfg):
-    """Raise ValueError unless the bench section has what the encoder recorder and the PC merge need."""
+    """Raise ValueError unless bench.json has what the encoder recorder and the PC merge need."""
     bench = cfg["bench"]
     encoder = bench["encoder"]
     if not isinstance(bench["start_angle_deg"], (int, float)):
-        raise ValueError("bench.start_angle_deg must be a number")
+        raise ValueError("bench.json start_angle_deg must be a number")
     if not isinstance(encoder["axis_center"], int) or not 0 <= encoder["axis_center"] < ENCODER_COUNTS:
-        raise ValueError(f"bench.encoder.axis_center must be an integer in [0, {ENCODER_COUNTS})")
+        raise ValueError(f"bench.json encoder.axis_center must be an integer in [0, {ENCODER_COUNTS})")
     if not isinstance(encoder["invert"], bool):
-        raise ValueError("bench.encoder.invert must be true or false")
+        raise ValueError("bench.json encoder.invert must be true or false")
     if not isinstance(encoder["sample_hz"], int) or not 0 < encoder["sample_hz"] <= ENCODER_MAX_SAMPLE_HZ:
-        raise ValueError(f"bench.encoder.sample_hz must be an integer in (0, {ENCODER_MAX_SAMPLE_HZ}]")
+        raise ValueError(f"bench.json encoder.sample_hz must be an integer in (0, {ENCODER_MAX_SAMPLE_HZ}]")
 
 
 def validate(cfg, floor, ceiling):
     """Raise ValueError naming the first problem; return None when the config is valid."""
-    duration_s = cfg.get("session", {}).get("duration_s")
+    duration_s = cfg["flight_plan"].get("duration_s")
     if duration_s is None:
-        raise ValueError("session.duration_s is null -- set a duration before running a flight")
+        raise ValueError("flight_plan.duration_s is null -- set a duration before running a flight")
     longest_s = encoder_stream.MAX_RECORD_S - encoder_stream.LINE_HIGH_OVERHEAD_S
     if duration_s > longest_s:
-        raise ValueError(f"session.duration_s={duration_s} is longer than the wingman's encoder recording allows "
+        raise ValueError(f"flight_plan.duration_s={duration_s} is longer than the wingman's encoder recording allows "
                          f"({longest_s} s)")
-    ControlCore(cfg)
+    ControlCore(cfg["vehicle"], cfg["flight_plan"])
     motor = cfg["vehicle"]["motor"]
     assert_dshot_range(motor["throttle_min"], motor["throttle_max"], floor, ceiling)
     telemetry = cfg["vehicle"]["telemetry"]
@@ -83,13 +89,13 @@ def validate(cfg, floor, ceiling):
 
 def main():
     try:
-        cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+        cfg = load_config()
         validate(cfg, *dshot_limits())
     except (ValueError, KeyError, OSError) as e:
         kind = "missing key" if isinstance(e, KeyError) else type(e).__name__
-        print(f"ERROR: config.json refused ({kind}): {e}")
+        print(f"ERROR: configuration refused ({kind}): {e}")
         sys.exit(1)
-    print(f"OK  duration_s={cfg['session']['duration_s']}s  setpoint={cfg['session']['setpoint']}")
+    print(f"OK  duration_s={cfg['flight_plan']['duration_s']}s  setpoint={cfg['flight_plan']['setpoint']}")
 
 
 if __name__ == "__main__":

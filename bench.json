@@ -1,0 +1,8 @@
+{
+  "start_angle_deg": 51.0,
+  "encoder": {
+    "axis_center": 2374,
+    "invert": true,
+    "sample_hz": 200
+  }
+}

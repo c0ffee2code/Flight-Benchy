@@ -42,7 +42,7 @@ through the PC module.
 ## No legacy form
 
 Runs recorded before the split are discarded and regenerated on the new layout; no loader or analysis path keeps the
-single `config.json` form alive. A run folder holds the split files only.
+single-file configuration form alive. A run folder holds the split files only.
 
 ## Run-folder layout after the split
 

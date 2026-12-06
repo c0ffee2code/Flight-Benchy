@@ -35,10 +35,10 @@ This file holds conventions and pointers, not facts about the setup. Where every
   recording, flight.
   Present the steps as a checklist and wait for the go; never trigger a run on your own.
 - PC-only work needs no permission: tests, `check_config.py`, analysis of pulled runs.
-- After a `config.json` edit, deploy explicitly (and confirm the upload count) before running a flight, even though
+- After an edit of `vehicle.json` or `flight_plan.json`, deploy explicitly (and confirm the upload count) before running a flight, even though
   `run.py` deploys too.
 - After any mechanical reassembly, the encoder and IMU signs and the motor-to-lever-end mapping are checked empirically
-  before a closed-loop flight (the preflight skill; `vehicle.sensor_orientation` and `bench.encoder.invert` in config.json).
+  before a closed-loop flight (the preflight skill; `sensor_orientation` in `vehicle.json` and `encoder.invert` in `bench.json`).
 
 ## Ways of working
 

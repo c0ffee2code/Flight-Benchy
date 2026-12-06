@@ -93,7 +93,7 @@ def _check_imu_enc_position_agreement(fd):
     if c <= bench_contracts.POSITION_AGREEMENT_MIN:
         return _fail("imu-enc-position-agreement", c, threshold,
                      f"corr={c:+.3f}; expect {threshold}. "
-                     f"Check vehicle.sensor_orientation.imu_invert or bench.encoder.invert in config.")
+                     f"Check vehicle.sensor_orientation.imu_invert in vehicle.json or encoder.invert in bench.json.")
     return _pass("imu-enc-position-agreement", c, threshold)
 
 

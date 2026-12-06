@@ -44,6 +44,8 @@ IMU_POLL_US        = const(500)   # yield when update_sensors() returns 0 (no ne
 IMU_STALE_MS       = const(100)   # ms without any IMU packet before aborting
 CTRL_DIR_TRIP_TICKS   = const(50)   # outer ticks saturated+diverging before abort (~0.5s at 100Hz)
 
+VEHICLE_FILE      = "vehicle.json"      # uploaded by the PC with each deploy
+FLIGHT_PLAN_FILE  = "flight_plan.json"  # uploaded by the PC with each deploy
 SESSION_NAME_FILE = "session_name.txt"  # uploaded by the PC with each deploy; names the SD session folder
 OUTCOME_COMPLETED = "completed"
 OUTCOME_ABORTED   = "aborted: "         # an aborted outcome starts with this; the reason follows
@@ -53,8 +55,8 @@ OUTCOME_ABORTED   = "aborted: "         # an aborted outcome starts with this; t
 # =====================================================
 i2c = I2C(0, scl=Pin(PIN_I2C0_SCL), sda=Pin(PIN_I2C0_SDA), freq=400_000)
 
-def load_config():
-    with open("config.json") as f:
+def load_json(path):
+    with open(path) as f:
         return ujson.load(f)
 
 # =====================================================
@@ -100,15 +102,15 @@ def enable_imu_reports(imu, grv_hz, imu_hz):
                 raise
             utime.sleep_ms(500)
 
-def make_imu(cfg):
-    """The BNO085 with GRV and calibrated gyro running at the loop rates in config."""
+def make_imu(vehicle):
+    """The BNO085 with GRV and calibrated gyro running at the loop rates in vehicle.json."""
     imu = BNO08X_I2C(
         i2c,
         address=IMU_I2C_ADDR,
         reset_pin=Pin(PIN_IMU_RST, Pin.OUT),
         int_pin=Pin(PIN_IMU_INT, Pin.IN, Pin.PULL_UP),
     )
-    loops = cfg["vehicle"]["loops"]
+    loops = vehicle["loops"]
     enable_imu_reports(imu, loops["angle"]["frequency_hz"], loops["rate"]["frequency_hz"])
     return imu
 
@@ -148,9 +150,9 @@ def read_session_name():
         raise OSError(SESSION_NAME_FILE + " is empty")
     return name
 
-def check_throttle_range(cfg):
-    """Refuse a config whose throttle range the motor driver would reject mid-flight."""
-    motor_cfg = cfg["vehicle"]["motor"]
+def check_throttle_range(vehicle):
+    """Refuse a vehicle configuration whose throttle range the motor driver would reject mid-flight."""
+    motor_cfg = vehicle["motor"]
     assert_dshot_range(motor_cfg["throttle_min"], motor_cfg["throttle_max"],
                        MotorGroup.MIN_THROTTLE, MotorGroup.THROTTLE_CEILING)
 
@@ -158,10 +160,10 @@ def abort_reason(exc):
     """One line naming the error type and its message."""
     return "{}: {}".format(type(exc).__name__, exc)
 
-def init_session(cfg, sink, session_name):
+def init_session(vehicle, sink, session_name):
     """Open a recording session and return TelemetryRecorder."""
     sink.init_session(session_name)
-    telemetry = TelemetryRecorder(cfg["vehicle"]["telemetry"]["sample_every"], sink=sink)
+    telemetry = TelemetryRecorder(vehicle["telemetry"]["sample_every"], sink=sink)
     telemetry.begin_session()
     return telemetry
 
@@ -307,9 +309,10 @@ def run():
     line      = None
     facts     = {}
     try:
-        cfg = load_config()
-        check_throttle_range(cfg)
-        core = ControlCore(cfg)
+        vehicle = load_json(VEHICLE_FILE)
+        flight_plan = load_json(FLIGHT_PLAN_FILE)
+        check_throttle_range(vehicle)
+        core = ControlCore(vehicle, flight_plan)
         session_name = read_session_name()
 
         line = start_line.make()
@@ -318,12 +321,12 @@ def run():
             mosi=PIN_SD_MOSI,
             miso=PIN_SD_MISO,
             cs=PIN_SD_CS,
-            preallocate_bytes=cfg["vehicle"]["telemetry"]["preallocate_bytes"],
+            preallocate_bytes=vehicle["telemetry"]["preallocate_bytes"],
         )
-        telemetry = init_session(cfg, sd_sink, session_name)
+        telemetry = init_session(vehicle, sd_sink, session_name)
         print("Session: " + sd_sink.path)
 
-        imu = make_imu(cfg)
+        imu = make_imu(vehicle)
 
         group, runner = motors.start_motors()
         line.value(1)
@@ -332,10 +335,10 @@ def run():
         facts["arm_ms"] = arm_ms
         print("Armed after {}ms.".format(arm_ms))
 
-        motor_cfg = cfg["vehicle"]["motor"]
+        motor_cfg = vehicle["motor"]
         settle_motors(group, runner, motor_cfg["throttle_min"])
         prespin_motors(group, runner, motor_cfg["throttle_min"], motor_cfg["base_throttle"])
-        duration_s = cfg["session"]["duration_s"]
+        duration_s = flight_plan["duration_s"]
 
         stabilize(core,
                   group,

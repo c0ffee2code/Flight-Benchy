@@ -1,4 +1,4 @@
-# IDEA-006: Add lever extreme positions to config.json bench section [PARTIALLY RESOLVED]
+# IDEA-006: Add lever extreme positions to the bench configuration (bench.json) [PARTIALLY RESOLVED]
 
 ## Observation
 
@@ -9,7 +9,7 @@ Physical lever travel limits (measured 2026-05-30, current CF frame + PETG subfr
 
 ## Idea
 
-Add these as named fields under `bench` in config.json, e.g.:
+Add these as named fields in `bench.json` (a `bench` section of one config file when this was written), e.g.:
 
 ```json
 "bench": {

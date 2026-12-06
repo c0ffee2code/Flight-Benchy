@@ -9,6 +9,7 @@ _SD_MOUNT    = "/sd"
 _LOG_DIR     = _SD_MOUNT + "/flights"
 _SECTOR      = 512
 _FILL_CHUNK  = b'\x00' * _SECTOR
+_RUN_FILES   = ("vehicle.json", "flight_plan.json")  # the vehicle's own configuration, copied raw
 _RECORD_FMT  = "<I19fHHHHHHIIII"
 _RECORD_SIZE = struct.calcsize(_RECORD_FMT)
 
@@ -43,7 +44,7 @@ class SdSink:
         self._f = None
 
     def init_session(self, session_name):
-        """Create the run directory, copy config and open log file.
+        """Create the run directory, copy the configuration files and open the log file.
 
         session_name: the folder name the PC chose for this run (YYYY-MM-DD_hh-mm-ss).
         Raises OSError if the folder already exists, so a run never overwrites another.
@@ -58,15 +59,11 @@ class SdSink:
         # so nothing written on the way out (meta.txt, crash.log) can land in an earlier run
         self._run_dir = run_dir
 
-        with open("config.json", "rb") as src:
-            cfg_bytes = src.read()
-        with open(self._run_dir + "/config.json", "wb") as dst:
-            dst.write(cfg_bytes)
-
-        with open("specification.json", "rb") as src:
-            crit_bytes = src.read()
-        with open(self._run_dir + "/specification.json", "wb") as dst:
-            dst.write(crit_bytes)
+        for name in _RUN_FILES:
+            with open(name, "rb") as src:
+                data = src.read()
+            with open(self._run_dir + "/" + name, "wb") as dst:
+                dst.write(data)
 
         if self._preallocate_bytes > 0:
             tmp_path = self._run_dir + "/log.tmp"
