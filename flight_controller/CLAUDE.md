@@ -1,0 +1,41 @@
+# CLAUDE.md
+
+Guidance for work inside the vehicle repository. Conventions and pointers only; facts about the vehicle are in
+`SPEC.md`.
+
+## What this is
+
+The vehicle: a hardware-free control core, the flight program for a Raspberry Pi Pico 2 (RP2350, MicroPython), and their
+tests. The target is a three-axis X-quad; the single-axis lever stays supported as a vehicle profile for regression and
+tuning. A bench consumes this repository as a git submodule.
+
+## Hard boundaries
+
+- No encoder, no bench configuration, no acceptance specification: nothing here reads or names them.
+- No imports from outside this folder, and no root-level file on the test path.
+- The vehicle copies only its own configuration files into a run folder.
+- The public surface (`SPEC.md`, section 6) changes only with a version bump and a changelog entry; the decoder in `pc/`
+  and its round-trip test change in the same commit as the record format.
+- Nothing runs on hardware without the owner setting the hardware up first and giving the go: deploy, motor check, arming,
+  flight.
+
+## Where things are
+
+- **`SPEC.md`**: the specification, including the public surface and the open questions.
+- **`.claude/rules/flight-code.md`**: the rules the flight code keeps (motor safety, loop budget, configuration, signs).
+- **`.claude/rules/pico-code-style.md`**: naming and style of the MicroPython code.
+- **`.claude/agents/`**: `vehicle-reviewer` and `vehicle-test-runner`, available to a session started in this folder.
+- `src/` is everything that flies; `tests/` is every test of it; `pc/` is what a PC-side consumer imports.
+
+## Tests
+
+`python -m pytest` from this folder. It must pass with nothing outside the folder on the path. Plain pytest, PC only;
+nothing imports `machine`.
+
+## Style
+
+- MicroPython: plain names, no `_` prefix, named constants, imports at the top, ASCII in console text. See the style rule.
+- Documentation stands alone: no review IDs, ticket numbers or session dates in source or documents; state the
+  constraint directly.
+- Work on a feature branch. Commit only when asked.
+- Temporary files go under `tmp/` in the repository root.
