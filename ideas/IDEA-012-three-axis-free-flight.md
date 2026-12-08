@@ -5,6 +5,22 @@
 The controller stabilises one axis of a lever whose motors push down (README, "Sign convention"). Free flight needs
 three axes and upward thrust from the same frame and power train: four 1104 motors on a KM55A2 4-in-1 ESC (DR-017).
 
+## What is known
+
+**IMU mounting on the frame.** The nose is the end where the USB cable plugs into the Pico. The IMU's x axis points
+right, y points forward and z points up. With roll positive for the right side down, pitch positive for the nose up and
+yaw positive clockwise seen from above:
+
+- roll is the IMU's rotation about y, same sign;
+- pitch is the IMU's rotation about x, same sign;
+- yaw is the IMU's rotation about z, inverted.
+
+This was found by tilting the frame by hand (`flight_controller/src/imu_axes_check.py`), which settles axes and signs,
+not angles. The gyro axes follow the same mapping by construction and have not been checked separately.
+
+The lever configuration takes its roll from the IMU's x axis with one inversion flag, which on this frame is pitch. A
+quad needs a per-axis mapping.
+
 ## What a solution has to settle
 
 - **Attitude from the full quaternion.**

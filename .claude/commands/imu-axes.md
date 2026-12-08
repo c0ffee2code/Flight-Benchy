@@ -1,8 +1,9 @@
-Ask the user to confirm the bench is set up before running: the frame secured so it can be tilted by hand, nothing armed, the flight Pico powered and connected on COM7.
+Guided check of how the IMU is mounted. The user runs it in their own terminal, because the prompts must appear live; output captured by a tool call is only visible after the run has ended.
 
-Then run, in order:
+Ask the user to confirm the frame can be tilted by hand, nothing is armed and the flight Pico is connected on COM7. If the code on the Pico is not current, run `python pipelines/flight-runner/scripts/deploy.py --full` after they confirm.
 
-1. `python pipelines/flight-runner/scripts/deploy.py --full` and confirm every file uploaded (the readout imports `board.py`, `imu.py` and `core/attitude.py` from the Pico).
-2. `python pipelines/flight-runner/scripts/pico_run.py flight_controller/src/imu_axes_check.py` (it hard-resets the Pico first).
+Then give them this command to run themselves:
 
-Report the output as it is. The readout prints, about five times per second for 90 s after a 5 s settle, the roll, pitch and yaw in degrees (from the game rotation vector) and the gyro x, y, z in deg/s, all raw: no configuration sign and no lever formula applied. It never arms the motors and never touches the SD card. Tell the user to hold the frame still during the settle, then tilt it about one axis at a time; Ctrl-C ends the readout early.
+`python pipelines/flight-runner/scripts/pico_run.py flight_controller/src/imu_axes_check.py`
+
+It calls out three moves (nose down, right side down, turn clockwise), and ends with a table naming the angle each move changed and its sign. Ask them to paste that table. It never arms the motors and never touches the SD card.
