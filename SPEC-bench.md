@@ -6,8 +6,10 @@ consumer, plus what the bench keeps for itself.
 
 ## What the bench expects from the vehicle
 
-- **Telemetry decoding** through the vehicle's PC module (`flight_controller/pc/`): the decoder for `log.bin` and the raw
-  DShot captures. The bench keeps no copy of the record layout; `pull_flights` imports the decoder.
+- **Telemetry decoding** through the vehicle's PC module (`flight_controller/pc/`): the decoder for `log.bin`. The bench
+  keeps no copy of the record layout; `pull_flights` imports the decoder and writes the CSV. The decoder returns the
+  DShot captures raw; for now `pull_flights` converts them to eRPM with the DShot driver under the bench's
+  `dependencies/`.
 - **Sign helpers**: `ControlCore.imu_roll` and `gyro_rate` through the same module, so the preflight check and the
   analysis judge raw IMU values exactly as the controller sees them.
 - **Configuration validators** through the same module; the PC checks a configuration before it reaches the Pico.
@@ -39,7 +41,7 @@ deliberately and reads the vehicle's changelog first.
 - The tuning logs, the flight data and the decision records about the bench.
 
 The bench never edits a file inside the vehicle's folder as part of a run, and never imports vehicle source other than
-through the PC module.
+through the PC module (`pipelines/flight-runner/scripts/vehicle_path.py` puts the vehicle's folder on the path).
 
 ## No legacy form
 

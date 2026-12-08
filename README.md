@@ -72,7 +72,7 @@ bench's `start_line.py` (GPIO 15) and `pipelines/flight-runner/scripts/record_en
   - Arming takes at least 2 s and completes only when every ESC replies.
   - Throttle is 0 or 48-500.
   - Every exit sends throttle 0 through the live loop before the signal ends (DR-017).
-- **Telemetry (`flight_controller/src/telemetry/`, DR-002, DR-016).** Binary records (`_RECORD_FMT` in `recorder.py`, 108 bytes) go to a pre-allocated file on the SD card; time-gated GC keeps the loop's timing even. Each record ends with every motor's latest raw DShot reply, decoded to eRPM on the PC.
+- **Telemetry (`flight_controller/src/telemetry/`, DR-002, DR-016).** Binary records (`core/record_format.py`, 108 bytes) go to a pre-allocated file on the SD card; time-gated GC keeps the loop's timing even. Each record ends with every motor's latest raw DShot reply, decoded to eRPM on the PC.
 - **Runs (`pipelines/flight-runner/`, DR-017).** The PC does the whole run, after the DShot test bench's model:
   - names the session and creates its folder and `session.json`;
   - runs the tests and validates the config;
@@ -298,17 +298,19 @@ See [DR-001, "Test Bench vs Real Drone" section](decision/DR-001-pid-lever-stabi
 │   │   │   ├── control.py   # ControlCore: cascaded PID, signs, feedforward, config checks
 │   │   │   ├── attitude.py  # Quaternion to roll, pitch, yaw
 │   │   │   ├── pid.py       # PID controller with anti-windup and term introspection
-│   │   │   └── mixer.py     # LeverMixer: differential thrust, M3 follows M1, M4 follows M2
+│   │   │   ├── mixer.py     # LeverMixer: differential thrust, M3 follows M1, M4 follows M2
+│   │   │   └── record_format.py # The telemetry record, shared with the PC decoder
 │   │   └── telemetry/
 │   │       ├── recorder.py  # TelemetryRecorder, SdSink
 │   │       └── sdcard.py    # SD card SPI driver (micropython-lib, with stop bit fix)
+│   ├── pc/                  # What the PC imports: log.bin decoder, ControlCore, config checks (never deployed)
 │   └── tests/               # Every test of the vehicle: control, PID, mixer, closed-loop simulation
 ├── bench/
 │   └── recorder/            # encoder_recorder.py: runs on the wingman, records the AS5600
 ├── pipelines/
 │   ├── flight-runner/       # run.py: one flight end to end; preflight.py: the sweep on its own;
 │   │                        #   scripts/: deploy, check_config, preflight_sweep/_check, record_encoder,
-│   │                        #   encoder_stream, pull_flights, pico_run, motor_check
+│   │                        #   encoder_stream, pull_flights, vehicle_path, pico_run, motor_check
 │   └── flight-analyser/     # run.py: gate -> plots -> verdict -> diagnose -> report
 ├── dependencies/            # Git submodules: AS5600, BNO085, DShot (driver + DShot test bench), PCF8523
 ├── tests/                   # PC tests of the pipelines and their contract with the Pico (pytest)

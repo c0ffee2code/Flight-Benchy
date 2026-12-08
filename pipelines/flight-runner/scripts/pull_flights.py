@@ -30,7 +30,6 @@ import base64
 import json
 import os
 import shutil
-import struct
 import subprocess
 import sys
 import tempfile
@@ -41,10 +40,9 @@ sys.path.insert(0, str(ROOT / "dependencies" / "DShot" / "driver"))
 from gcr_decode import analyze_frame  # noqa: E402  (pure Python, shared with the Pico driver)
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import encoder_stream  # noqa: E402
+import vehicle_path  # noqa: E402,F401  (makes the vehicle's `pc` package importable)
+from pc import decode_records  # noqa: E402
 
-# Mirror of recorder.py _RECORD_FMT — must stay in sync if the Pico format changes.
-_LOG_RECORD_FMT  = "<I19fHHHHHHIIII"
-_LOG_RECORD_SIZE = struct.calcsize(_LOG_RECORD_FMT)
 # The encoder is not on the flight Pico: ENC_ROLL is added by merge_encoder() from the wingman's
 # recording, at the position it had when the Pico logged it.
 _LOG_CSV_HEADER  = (
@@ -142,16 +140,15 @@ finally:
 
 def _decode_log_bin(raw):
     """Decode a binary log.bin into a CSV string."""
-    n = len(raw) // _LOG_RECORD_SIZE
     lines = [_LOG_CSV_HEADER]
-    for i in range(n):
+    for record in decode_records(raw):
         (t_ms,
          iqr, iqi, iqj, iqk, grv_acc, grv_lag,
          gyro_x, gyro_acc, gyro_lag,
          ang_err, ang_p, ang_i, ang_d, rate_sp,
          rate_err, rate_p, rate_i, rate_d, pid_out,
          m1, m2, m3, m4, dt_ms, max_dt,
-         cap1, cap2, cap3, cap4) = struct.unpack_from(_LOG_RECORD_FMT, raw, i * _LOG_RECORD_SIZE)
+         cap1, cap2, cap3, cap4) = record
         lines.append(
             f"{t_ms},"
             f"{iqr:.5f},{iqi:.5f},{iqj:.5f},{iqk:.5f},{int(grv_acc)},{grv_lag:.2f},"

@@ -36,5 +36,6 @@ pointer to the record that says why where one exists.
 9. **`flight_controller/src/` holds everything that flies on the drone; `flight_controller/tests/` holds every test
    of it** (plain pytest, PC only, `src/` on the path). A test that needs the bench, the wingman or the PC pipelines
    belongs in the project's `tests/`, not here.
-10. **A change to the telemetry record format** is mirrored in `pull_flights.py` in the same change; a test checks that
-   the two agree. (DR-016)
+10. **The telemetry record format is defined once, in `core/record_format.py`.** The recorder and the PC decoder
+    (`flight_controller/pc/`) import it. A change to it changes the recorder's packing call, the round-trip test and
+    `pull_flights.py`'s CSV columns in the same change; tests check both. (DR-016)

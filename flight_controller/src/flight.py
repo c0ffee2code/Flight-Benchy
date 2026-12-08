@@ -7,7 +7,7 @@ import sys
 from bno08x import BNO08X, SensorResetError
 from motor_group import MotorGroup
 from core.control import ControlCore, assert_dshot_range, check_telemetry_sink, SINK_SD
-from recorder import TelemetryRecorder, SdSink, NullSink
+from recorder import TelemetryRecorder, SdSink, BlackholeSink
 from imu import bring_up_imu
 import motors
 import start_line
@@ -282,7 +282,7 @@ def run():
         session_name = read_session_name() if record_to_sd else None
 
         line = start_line.make()
-        sink = make_sd_sink(vehicle) if record_to_sd else NullSink()
+        sink = make_sd_sink(vehicle) if record_to_sd else BlackholeSink()
         telemetry = init_session(vehicle, sink, session_name)
         if record_to_sd:
             print("Session: " + sink.path)

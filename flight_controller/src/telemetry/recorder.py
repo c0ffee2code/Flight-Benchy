@@ -5,15 +5,13 @@ import time
 from machine import Pin, SPI
 
 import sdcard
+from core.record_format import RECORD_FMT, RECORD_SIZE
 
-_SD_MOUNT    = "/sd"
-_LOG_DIR     = _SD_MOUNT + "/flights"
-_SECTOR      = 512
-_FILL_CHUNK  = b'\x00' * _SECTOR
-_RUN_FILES   = ("vehicle.json", "flight_plan.json")  # the vehicle's own configuration, copied raw
-_RECORD_FMT  = "<I19fHHHHHHIIII"
-_RECORD_SIZE = struct.calcsize(_RECORD_FMT)
-
+_SD_MOUNT = "/sd"
+_LOG_DIR = _SD_MOUNT + "/flights"
+_SECTOR = 512
+_FILL_CHUNK = b'\x00' * _SECTOR
+_RUN_FILES = ("vehicle.json", "flight_plan.json")  # the vehicle's own configuration, copied raw
 
 class SdSink:
     """Output backend that writes binary telemetry records to a file on a mounted SD card.
@@ -39,7 +37,7 @@ class SdSink:
 
         self._preallocate_bytes = preallocate_bytes
         self._write_buf = bytearray(_SECTOR) if preallocate_bytes > 0 else None
-        self._buf_pos  = 0  # bytes used in _write_buf
+        self._buf_pos = 0  # bytes used in _write_buf
         self._file_pos = 0  # bytes written to file (full sectors only)
         self._run_dir = None
         self._f = None
@@ -165,7 +163,7 @@ class SdSink:
         os.umount(_SD_MOUNT)
 
 
-class NullSink:
+class BlackholeSink:
     """Sink for a vehicle without an SD card: same methods as SdSink, nothing is stored.
 
     Chosen by configuration only, never as a fallback for a card that failed to mount.
@@ -201,10 +199,10 @@ class TelemetryRecorder:
     """Facade that decimates and writes binary telemetry records, delegating I/O to a sink.
 
     Records are packed via struct.pack_into into a pre-allocated bytearray with zero
-    heap allocation per record. pull_flights.py decodes log.bin -> log.csv on the PC.
-    Record format: _RECORD_FMT = "<I19fHHHHHHIIII" (108 bytes per record). The last four
-    fields are each motor's latest raw bidirectional DShot capture (frame | token << 21, 0 when
-    none); they are decoded to eRPM on the PC, as decoding is too slow for the control loop.
+    heap allocation per record. The record is defined in core/record_format.py; the PC
+    decodes log.bin with it. The last four fields are each motor's latest raw bidirectional
+    DShot capture; they are decoded to eRPM on the PC, as decoding is too slow for the
+    control loop.
     """
 
     def __init__(self, sample_every, sink):
@@ -212,7 +210,7 @@ class TelemetryRecorder:
         self._sink = sink
         self._counter = 0
         self._max_dt_ms = 0
-        self._pack_buf = bytearray(_RECORD_SIZE)
+        self._pack_buf = bytearray(RECORD_SIZE)
 
     def begin_session(self):
         """Reset counters. Call when entering STABILIZING state."""
@@ -239,14 +237,40 @@ class TelemetryRecorder:
         max_dt = self._max_dt_ms
         self._max_dt_ms = 0
 
-        struct.pack_into(_RECORD_FMT, self._pack_buf, 0,
-            t_ms,
-            iqr, iqi, iqj, iqk, grv_acc, grv_lag_ms,
-            gyro_x, gyro_acc, gyro_lag_ms,
-            ang_err, ang_p, ang_i, ang_d, rate_sp,
-            rate_err, rate_p, rate_i, rate_d, pid_out,
-            m1, m2, m3, m4, dt_ms, max_dt,
-            capture(0) or 0, capture(1) or 0, capture(2) or 0, capture(3) or 0)
+        struct.pack_into(RECORD_FMT,
+                         self._pack_buf,
+                         0,
+                         t_ms,
+                         iqr,
+                         iqi,
+                         iqj,
+                         iqk,
+                         grv_acc,
+                         grv_lag_ms,
+                         gyro_x,
+                         gyro_acc,
+                         gyro_lag_ms,
+                         ang_err,
+                         ang_p,
+                         ang_i,
+                         ang_d,
+                         rate_sp,
+                         rate_err,
+                         rate_p,
+                         rate_i,
+                         rate_d,
+                         pid_out,
+                         m1,
+                         m2,
+                         m3,
+                         m4,
+                         dt_ms,
+                         max_dt,
+                         capture(0) or 0,
+                         capture(1) or 0,
+                         capture(2) or 0,
+                         capture(3) or 0
+                         )
         self._sink.write_bytes(self._pack_buf)
 
     def write_crash_log(self, exc):

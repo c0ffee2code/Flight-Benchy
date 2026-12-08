@@ -40,6 +40,7 @@ SOURCE_FILES = [
     ("flight_controller/src/core/control.py",                 "core/control.py"),
     ("flight_controller/src/core/pid.py",                     "core/pid.py"),
     ("flight_controller/src/core/mixer.py",                   "core/mixer.py"),
+    ("flight_controller/src/core/record_format.py",           "core/record_format.py"),
     ("flight_controller/src/telemetry/recorder.py",           "recorder.py"),
     ("flight_controller/src/telemetry/sdcard.py",             "sdcard.py"),
     ("dependencies/BNO085/src/bno08x.py",                 "bno08x.py"),

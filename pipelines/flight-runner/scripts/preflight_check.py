@@ -28,14 +28,14 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "flight_controller" / "src"))
 sys.path.insert(0, str(ROOT / "pipelines" / "flight-analyser" / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import bench_contracts  # noqa: E402
 import check_config  # noqa: E402
 import encoder_stream  # noqa: E402
-from core.control import ControlCore  # noqa: E402
+import vehicle_path  # noqa: E402,F401  (makes the vehicle's `pc` package importable)
+from pc import ControlCore  # noqa: E402
 
 SWEEP_LOG_FILE = "preflight_sweep.log"
 STREAM_FILE = "preflight_encoder_stream.txt"

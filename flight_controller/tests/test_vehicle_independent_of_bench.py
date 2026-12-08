@@ -2,16 +2,29 @@
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parents[1] / "src"
+PC = Path(__file__).resolve().parents[1] / "pc"
 FORBIDDEN = ('["bench"]', "bench.json", "specification.json", "config.json", "as5600")
 
 
-def test_flight_code_reads_no_bench_file_and_no_encoder():
-    sources = list(SRC.rglob("*.py"))
+# The PC package runs without hardware and reaches nothing outside this folder
+FORBIDDEN_IN_PC = ("machine", "micropython", "dependencies", "pipelines", "gcr_decode")
+
+
+def assert_absent(folder, words):
+    sources = list(folder.rglob("*.py"))
     assert sources
     for path in sources:
         text = path.read_text(encoding="utf-8").lower()
-        for word in FORBIDDEN:
+        for word in words:
             assert word.lower() not in text, (path, word)
+
+
+def test_flight_code_reads_no_bench_file_and_no_encoder():
+    assert_absent(SRC, FORBIDDEN)
+
+
+def test_pc_package_reads_no_bench_file_and_needs_no_hardware():
+    assert_absent(PC, FORBIDDEN + FORBIDDEN_IN_PC)
 
 
 def test_conftest_reads_nothing_from_outside_the_folder():

@@ -38,15 +38,16 @@ The vehicle's one hook for a bench is the start line output (section 6).
 ### Layout
 
 - `src/core/` is hardware-free: no `machine`, `utime` or `micropython` imports. It holds the cascaded PID controller,
-  the lever mixer and the control core, and is unit-tested on the PC.
+  the lever mixer, the control core and the telemetry record's definition (`record_format.py`), and is unit-tested on
+  the PC.
 - `src/flight.py` is the entry point, started from outside (today by the PC through `mpremote`). `src/motors.py` builds,
   arms and stops the motors. `src/telemetry/` holds the recorder and the SD card driver.
 - `src/board.py` holds the IMU's I2C bus, pins and address; `src/imu.py` brings the IMU up; `src/core/attitude.py` turns a
   quaternion into roll, pitch and yaw; `src/imu_axes_check.py` is a readout of the raw three-axis IMU for checking the
   mounting (no motors, no SD card).
 - `tests/` holds every test of the vehicle: plain pytest, PC only.
-- `pc/` holds what a PC-side consumer imports (section 6). It is hardware-free and never imports `src/` modules that
-  need hardware.
+- `pc/` holds what a PC-side consumer imports (section 6): CPython only, never deployed. It is hardware-free, never
+  imports `src/` modules that need hardware, and is the one place that puts `src/` on a consumer's path.
 
 ### Control core
 
@@ -153,10 +154,10 @@ What a consumer may rely on. Each item has the rule for changing it.
 
 | Item | Contract | Rule for change |
 |------|----------|-----------------|
-| Telemetry record | Little-endian binary: one unsigned 32-bit tick (ms), nineteen 32-bit floats, six unsigned 16-bit, four unsigned 32-bit. 108 bytes. Order: tick; quaternion r, i, j, k; GRV accuracy; GRV lag; gyro x; gyro accuracy; gyro lag; angle error; angle P, I, D; rate setpoint; rate error; rate P, I, D; PID output; throttles M1-M4; cycle time; maximum cycle time since the last record; four raw DShot captures. | A change to the layout changes the decoder in `pc/` and its round-trip test in the same commit, and raises the format version. |
-| PC decoder | `pc/` decodes `log.bin` into rows and decodes the raw DShot captures to eRPM. It is the only reader of the format a consumer needs. | Ships with the vehicle, versioned with the format. |
+| Telemetry record | Little-endian binary: one unsigned 32-bit tick (ms), nineteen 32-bit floats, six unsigned 16-bit, four unsigned 32-bit. 108 bytes. Order: tick; quaternion r, i, j, k; GRV accuracy; GRV lag; gyro x; gyro accuracy; gyro lag; angle error; angle P, I, D; rate setpoint; rate error; rate P, I, D; PID output; throttles M1-M4; cycle time; maximum cycle time since the last record; four raw DShot captures. | Defined once, in `src/core/record_format.py`, which the recorder and the decoder both import. A change to the layout changes that module, the recorder's packing call and the round-trip test in the same commit, and raises the format version. |
+| PC decoder | A consumer puts this folder on its path and imports `pc`. `decode_records` turns the bytes of `log.bin` into one tuple per whole record, in `FIELD_NAMES` order; a trailing partial record is ignored. `pc` also gives `FIELD_NAMES`, `RECORD_FMT` and `RECORD_SIZE`. Current state: the DShot captures are returned raw and the consumer converts them to eRPM, because that needs the DShot driver's reply decoder, which is not inside this folder yet (section 7). | Ships with the vehicle, versioned with the format. |
 | Sign helpers | `ControlCore.imu_roll` and `ControlCore.gyro_rate`, exposed to the PC through `pc/`, so a consumer judges raw IMU values exactly as the controller sees them. | Signature and meaning stay; a change is a breaking version. |
-| Configuration validators | The motor-range, driver-range and telemetry-sink checks, exposed through `pc/`. | Same version as the schemas. |
+| Configuration validators | The motor-range, driver-range and telemetry-sink checks (with the sink names `SINK_SD`, `SINK_NONE`), exposed through `pc/`. | Same version as the schemas. |
 | Start line | GPIO 15 output: high from just before arming until the motors are stopped. The run records `line_high_ticks_ms`, the millisecond tick at which the line was raised. | The pin and the "high until stopped" meaning are fixed; a change is a breaking version. |
 | Outcome | One console line `Outcome: completed` or `Outcome: aborted: <reason>`, followed by `key: value` fact lines, inside a summary block. A clean run exits normally; an abort exits non-zero. | New fact keys may be added; existing lines keep their meaning. |
 | `meta.txt` | Only with `telemetry.sink` `sd`. In the run folder: `outcome=...` then one `key=value` line per fact (`line_high_ticks_ms`, `arm_ms`, `schedule_behind_count`). | Same as Outcome. |

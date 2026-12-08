@@ -36,4 +36,4 @@ def test_missing_sink_is_refused(cfg):
 
 
 def test_null_sink_offers_the_methods_of_the_sd_sink():
-    assert public_methods("NullSink") == public_methods("SdSink")
+    assert public_methods("BlackholeSink") == public_methods("SdSink")

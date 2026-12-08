@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT / "pipelines" / "flight-analyser" / "scripts"))
 import deploy  # noqa: E402
 import encoder_stream  # noqa: E402
 import pull_flights  # noqa: E402
+from pc import RECORD_FMT  # noqa: E402  (put on sys.path by pull_flights)
 import run  # noqa: E402  (imported for the check that the runner loads on the PC)
 from configuration_loader import load_configuration  # noqa: E402
 
@@ -39,7 +40,7 @@ def pulled_session(folder, cfg, stream_text=None, device=None):
     rows = []
     for t_ms in (100_010, 100_020, 100_030):
         values = [t_ms] + [0.0] * 19 + [200, 210, 200, 210, 3, 4, 0, 0, 0, 0]
-        rows.append(struct.pack(pull_flights._LOG_RECORD_FMT, *values))
+        rows.append(struct.pack(RECORD_FMT, *values))
     log_csv = pull_flights._decode_log_bin(b"".join(rows))
     (folder / encoder_stream.LOG_CSV_FILE).write_text(log_csv, encoding="utf-8")
     write_config_files(folder, cfg)

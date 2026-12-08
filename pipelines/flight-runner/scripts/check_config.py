@@ -24,12 +24,10 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "flight_controller" / "src"))
-
-from core.control import ControlCore, assert_dshot_range, check_telemetry_sink, SINK_SD  # noqa: E402
-
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import encoder_stream  # noqa: E402
+import vehicle_path  # noqa: E402,F401  (makes the vehicle's `pc` package importable)
+from pc import ControlCore, assert_dshot_range, check_telemetry_sink, SINK_SD  # noqa: E402
 
 CONFIG_NAMES = ("vehicle", "flight_plan", "bench")   # each is <name>.json at the project root
 MOTOR_GROUP_PATH = ROOT / "dependencies" / "DShot" / "driver" / "motor_group.py"

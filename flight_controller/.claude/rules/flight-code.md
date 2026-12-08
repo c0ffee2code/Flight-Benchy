@@ -35,5 +35,6 @@ How the code works is in `SPEC.md`. These are the rules to keep.
 9. **`src/` holds everything that flies on the drone; `tests/` holds every test of it** (plain pytest, PC only, `src/`
    on the path, a configuration of the tests' own). A test that needs a bench, a wingman or a PC pipeline belongs to the
    consumer.
-10. **A change to the telemetry record format** is made in the PC decoder (`pc/`) and its round-trip test in the same
-    change, with a version bump.
+10. **The telemetry record format is defined once, in `core/record_format.py`**, which the recorder and the PC decoder
+    (`pc/`) import. A change to it changes the recorder's packing call and the round-trip test in the same change, with a
+    version bump.

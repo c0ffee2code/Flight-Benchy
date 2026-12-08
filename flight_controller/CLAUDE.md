@@ -14,8 +14,8 @@ tuning. A bench consumes this repository as a git submodule.
 - No encoder, no bench configuration, no acceptance specification: nothing here reads or names them.
 - No imports from outside this folder, and no root-level file on the test path.
 - The vehicle copies only its own configuration files into a run folder.
-- The public surface (`SPEC.md`, section 6) changes only with a version bump and a changelog entry; the decoder in `pc/`
-  and its round-trip test change in the same commit as the record format.
+- The public surface (`SPEC.md`, section 6) changes only with a version bump and a changelog entry; the record format
+  (`src/core/record_format.py`), the recorder's packing call and the round-trip test change in the same commit.
 - Nothing runs on hardware without the owner setting the hardware up first and giving the go: deploy, motor check, arming,
   flight.
 
