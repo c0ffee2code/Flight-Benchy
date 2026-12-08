@@ -11,6 +11,7 @@ refused here, before any deploy, reset or motor spin:
   - ControlCore accepts vehicle.json and flight_plan.json (base_throttle +/- rate output_limit inside [throttle_min, throttle_max])
   - [throttle_min, throttle_max] lies inside the throttles the DShot driver accepts
   - the flight log settings (vehicle.telemetry) are sane
+  - vehicle.telemetry.sink is "sd": the vehicle also accepts "none", but a bench run pulls log.bin from the card
   - bench.json has what the encoder recorder on the wingman and the PC merge need
 
 The driver's limits are read from its source (motor_group.py imports
@@ -25,7 +26,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "flight_controller" / "src"))
 
-from core.control import ControlCore, assert_dshot_range  # noqa: E402
+from core.control import ControlCore, assert_dshot_range, check_telemetry_sink, SINK_SD  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import encoder_stream  # noqa: E402
@@ -84,6 +85,10 @@ def validate(cfg, floor, ceiling):
     telemetry = cfg["vehicle"]["telemetry"]
     if telemetry["sample_every"] < 1 or telemetry["preallocate_bytes"] < 0:
         raise ValueError("vehicle.telemetry: sample_every must be >= 1 and preallocate_bytes >= 0")
+    sink = check_telemetry_sink(cfg["vehicle"])
+    if sink != SINK_SD:
+        raise ValueError(f'vehicle.telemetry.sink is "{sink}": a bench run pulls log.bin from the SD card, '
+                         f'so it needs "{SINK_SD}"')
     validate_bench(cfg)
 
 

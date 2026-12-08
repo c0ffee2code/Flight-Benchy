@@ -71,9 +71,10 @@ a bench file or a merged dictionary.
 
 `flight.run()` does one flight:
 
-1. load configuration, check the throttle range against the driver's limits, build the control core, read the session
-   name the caller put on the Pico;
-2. create the start line output, mount the SD card, create the session folder and open the log;
+1. load configuration, check the throttle range against the driver's limits and the telemetry sink, build the control
+   core, and with sink `sd` read the session name the caller put on the Pico;
+2. create the start line output; with sink `sd` mount the SD card, create the session folder and open the log, with
+   sink `none` record nothing;
 3. bring up the IMU: game rotation vector for the outer loop and calibrated gyroscope for the inner loop at the
    configured rates;
 4. start the motors, raise the start line, record the tick at which it was raised, arm (waits until every ESC replies);
@@ -126,7 +127,9 @@ The vehicle owns two configuration schemas and their validators. A consumer writ
 - **`vehicle.json`** (the vehicle itself): `loops` (angle and rate: frequency, IMU report, PID gains, iterm limit, output
   limit), `motor` (base, minimum and maximum throttle), `feedforward` (actuator lag), `signs` (gyro, feedforward, error
   and mixer signs), `sensor_orientation` (IMU inversion, covering roll and gyro, which share one physical axis),
-  `telemetry` (sample decimation, preallocated log bytes).
+  `telemetry` (sink, sample decimation, preallocated log bytes).
+- **`telemetry.sink`** is required: `sd` records on the SD card, `none` records nothing and leaves the card's pins alone.
+  There is no default and no fallback: with `sd`, a card that does not mount aborts the run.
 - **`flight_plan.json`** (the command the vehicle accepts): `setpoint` (roll, pitch and yaw; only roll is used today),
   `duration_s` (null means no limit) and the vehicle profile (not read yet, see Open questions).
 
@@ -141,7 +144,7 @@ Rules:
   never re-serialises them and never copies a file it does not own.
 - Angle convention: every angle in configuration and telemetry has one sign convention, set by the frame; for the lever,
   positive means the first motor's end is lower. The convention is part of the profile's documentation, not of the code.
-- Validation: the pure checking functions of the control module (motor range, driver range) are the schema's executable
+- Validation: the pure checking functions of the control module (motor range, driver range, telemetry sink) are the schema's executable
   part. A change to a schema is a change to them in the same commit.
 
 ## 6. Public surface
@@ -153,11 +156,11 @@ What a consumer may rely on. Each item has the rule for changing it.
 | Telemetry record | Little-endian binary: one unsigned 32-bit tick (ms), nineteen 32-bit floats, six unsigned 16-bit, four unsigned 32-bit. 108 bytes. Order: tick; quaternion r, i, j, k; GRV accuracy; GRV lag; gyro x; gyro accuracy; gyro lag; angle error; angle P, I, D; rate setpoint; rate error; rate P, I, D; PID output; throttles M1-M4; cycle time; maximum cycle time since the last record; four raw DShot captures. | A change to the layout changes the decoder in `pc/` and its round-trip test in the same commit, and raises the format version. |
 | PC decoder | `pc/` decodes `log.bin` into rows and decodes the raw DShot captures to eRPM. It is the only reader of the format a consumer needs. | Ships with the vehicle, versioned with the format. |
 | Sign helpers | `ControlCore.imu_roll` and `ControlCore.gyro_rate`, exposed to the PC through `pc/`, so a consumer judges raw IMU values exactly as the controller sees them. | Signature and meaning stay; a change is a breaking version. |
-| Configuration validators | The motor-range and driver-range checks, exposed through `pc/`. | Same version as the schemas. |
+| Configuration validators | The motor-range, driver-range and telemetry-sink checks, exposed through `pc/`. | Same version as the schemas. |
 | Start line | GPIO 15 output: high from just before arming until the motors are stopped. The run records `line_high_ticks_ms`, the millisecond tick at which the line was raised. | The pin and the "high until stopped" meaning are fixed; a change is a breaking version. |
 | Outcome | One console line `Outcome: completed` or `Outcome: aborted: <reason>`, followed by `key: value` fact lines, inside a summary block. A clean run exits normally; an abort exits non-zero. | New fact keys may be added; existing lines keep their meaning. |
-| `meta.txt` | In the run folder: `outcome=...` then one `key=value` line per fact (`line_high_ticks_ms`, `arm_ms`, `schedule_behind_count`). | Same as Outcome. |
-| Run folder | `<root>/<session name>/` on the SD card holding `vehicle.json`, `flight_plan.json`, `log.tmp` or `log.bin`, `meta.txt`, and `crash.log` after a failure. The session name is the consumer's, put on the Pico before the run. | New files may be added; these keep their names. |
+| `meta.txt` | Only with `telemetry.sink` `sd`. In the run folder: `outcome=...` then one `key=value` line per fact (`line_high_ticks_ms`, `arm_ms`, `schedule_behind_count`). | Same as Outcome. |
+| Run folder | Only with `telemetry.sink` `sd`: `<root>/<session name>/` on the SD card holding `vehicle.json`, `flight_plan.json`, `log.tmp` or `log.bin`, `meta.txt`, and `crash.log` after a failure. The session name is the consumer's, put on the Pico before the run. | New files may be added; these keep their names. |
 | Configuration schemas | Section 5. | A key added with a default is a minor change; a key removed, renamed or reinterpreted is a breaking one. |
 
 Versioning: the vehicle carries one version number. Breaking changes to any row raise the major number and are listed

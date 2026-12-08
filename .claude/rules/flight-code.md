@@ -31,7 +31,7 @@ pointer to the record that says why where one exists.
 7. **The flight controller is the vehicle, not the bench.** Nothing in `flight_controller/src/` reads the encoder or the
    bench configuration; it reads `vehicle.json` and `flight_plan.json` only. Its one bench hook is the start line output, which
    times the wingman's encoder recording. (DR-018)
-8. **The Pico reports facts; it never judges a run.** `flight.py` prints one `Outcome:` line and writes `meta.txt`;
+8. **The Pico reports facts; it never judges a run.** `flight.py` prints one `Outcome:` line, and writes `meta.txt` when `telemetry.sink` is `sd`;
    pass or fail is decided on the PC. (DR-017)
 9. **`flight_controller/src/` holds everything that flies on the drone; `flight_controller/tests/` holds every test
    of it** (plain pytest, PC only, `src/` on the path). A test that needs the bench, the wingman or the PC pipelines

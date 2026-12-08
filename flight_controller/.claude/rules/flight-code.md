@@ -30,7 +30,7 @@ How the code works is in `SPEC.md`. These are the rules to keep.
 7. **The vehicle is not the bench.** Nothing here reads the encoder or any bench configuration, and nothing is imported
    from outside this repository. Its one bench hook is the start line output, which times the consumer's encoder
    recording.
-8. **The Pico reports facts; it never judges a run.** `flight.py` prints one `Outcome:` line and writes `meta.txt`;
+8. **The Pico reports facts; it never judges a run.** `flight.py` prints one `Outcome:` line, and writes `meta.txt` when `telemetry.sink` is `sd`;
    pass or fail is decided by the consumer.
 9. **`src/` holds everything that flies on the drone; `tests/` holds every test of it** (plain pytest, PC only, `src/`
    on the path, a configuration of the tests' own). A test that needs a bench, a wingman or a PC pipeline belongs to the

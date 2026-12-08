@@ -3,6 +3,22 @@ from math import degrees, atan2
 from core.pid import PID
 from core.mixer import LeverMixer
 
+SINK_SD   = "sd"    # telemetry is recorded on the SD card
+SINK_NONE = "none"  # no card: telemetry is not recorded
+
+
+def check_telemetry_sink(vehicle):
+    """The telemetry sink vehicle.json names. Raises ValueError unless it is SINK_SD or SINK_NONE.
+
+    The key is required: a missing one raises KeyError. There is no default and no fallback, so a card
+    that fails to mount aborts a run instead of leaving it silently unrecorded.
+    """
+    sink = vehicle["telemetry"]["sink"]
+    if sink not in (SINK_SD, SINK_NONE):
+        raise ValueError(
+            'Config: telemetry.sink({}) is neither "{}" nor "{}"'.format(sink, SINK_SD, SINK_NONE))
+    return sink
+
 
 def assert_motor_range(base, output_limit, throttle_min, throttle_max):
     """Raise ValueError if base +/- output_limit falls outside [throttle_min, throttle_max].

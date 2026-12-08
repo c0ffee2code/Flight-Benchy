@@ -110,7 +110,7 @@ A run's SD folder `/sd/flights/<session>/` is named by the PC (`session_name.txt
 The analysis lands in `analysis/`.
 
 The configuration is three files at the project root, each the source of truth for its own keys and each copied raw, never re-serialised:
-- `vehicle.json`: `loops`, `motor`, `feedforward`, `signs`, `sensor_orientation`, `telemetry` (the flight log). Uploaded to the Pico and copied into the SD run folder; read by the flight controller;
+- `vehicle.json`: `loops`, `motor`, `feedforward`, `signs`, `sensor_orientation`, `telemetry` (the flight log). Uploaded to the Pico and copied into the SD run folder; read by the flight controller. `telemetry.sink` is `sd` or `none` (no card wired: the flight program records nothing, and `check_config.py` refuses a bench run);
 - `flight_plan.json`: `duration_s`, `setpoint`. Uploaded and copied the same way; read by the flight controller;
 - `bench.json`: `start_angle_deg`, `encoder` (`axis_center`, `invert`, `sample_hz`), read by the PC and the wingman. Never uploaded to the flight Pico; the PC places it in the session folder at pull time.
 

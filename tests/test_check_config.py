@@ -11,7 +11,9 @@ import check_config  # noqa: E402
 
 
 def fitting(cfg, base, low, high, output_limit):
+    """A copy of cfg that a bench run accepts: these throttles, and telemetry recorded on the SD card."""
     cfg = copy.deepcopy(cfg)
+    cfg["vehicle"]["telemetry"]["sink"] = "sd"
     cfg["vehicle"]["motor"].update(base_throttle=base, throttle_min=low, throttle_max=high)
     cfg["vehicle"]["loops"]["rate"]["pid"]["output_limit"] = output_limit
     return cfg
@@ -37,6 +39,14 @@ def test_output_limit_beyond_range_is_refused(cfg):
     floor, ceiling = check_config.dshot_limits()
     with pytest.raises(ValueError, match="output_limit"):
         check_config.validate(fitting(cfg, 200, floor, ceiling, 400), floor, ceiling)
+
+
+def test_bench_run_without_a_recorded_log_is_refused(cfg):
+    floor, ceiling = check_config.dshot_limits()
+    cfg = fitting(cfg, 200, floor, ceiling, 100)
+    cfg["vehicle"]["telemetry"]["sink"] = "none"
+    with pytest.raises(ValueError, match="log.bin from the SD card"):
+        check_config.validate(cfg, floor, ceiling)
 
 
 def test_current_config_passes(cfg):

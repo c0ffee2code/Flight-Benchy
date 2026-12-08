@@ -6,8 +6,8 @@ import sys
 
 from bno08x import BNO08X, SensorResetError
 from motor_group import MotorGroup
-from core.control import ControlCore, assert_dshot_range
-from recorder import TelemetryRecorder, SdSink
+from core.control import ControlCore, assert_dshot_range, check_telemetry_sink, SINK_SD
+from recorder import TelemetryRecorder, SdSink, NullSink
 from imu import bring_up_imu
 import motors
 import start_line
@@ -37,7 +37,7 @@ CTRL_DIR_TRIP_TICKS   = const(50)   # outer ticks saturated+diverging before abo
 
 VEHICLE_FILE      = "vehicle.json"      # uploaded by the PC with each deploy
 FLIGHT_PLAN_FILE  = "flight_plan.json"  # uploaded by the PC with each deploy
-SESSION_NAME_FILE = "session_name.txt"  # uploaded by the PC with each deploy; names the SD session folder
+SESSION_NAME_FILE = "session_name.txt"  # uploaded by the PC for a recorded run; names the SD session folder
 OUTCOME_COMPLETED = "completed"
 OUTCOME_ABORTED   = "aborted: "         # an aborted outcome starts with this; the reason follows
 
@@ -98,7 +98,7 @@ def prespin_motors(group, runner, throttle_min, base):
     motors.wait_ms(runner, dwell_ms)
 
 def read_session_name():
-    """The session name the PC chose. Raises OSError when there is none: every session is named by the PC."""
+    """The session name the PC chose. Raises OSError when there is none: every recorded session is named by the PC."""
     with open(SESSION_NAME_FILE) as f:
         name = f.read().strip()
     if not name:
@@ -114,6 +114,16 @@ def check_throttle_range(vehicle):
 def abort_reason(exc):
     """One line naming the error type and its message."""
     return "{}: {}".format(type(exc).__name__, exc)
+
+def make_sd_sink(vehicle):
+    """Mount the SD card. Raises OSError when it cannot be mounted."""
+    return SdSink(
+        sck=PIN_SD_SCK,
+        mosi=PIN_SD_MOSI,
+        miso=PIN_SD_MISO,
+        cs=PIN_SD_CS,
+        preallocate_bytes=vehicle["telemetry"]["preallocate_bytes"],
+    )
 
 def init_session(vehicle, sink, session_name):
     """Open a recording session and return TelemetryRecorder."""
@@ -258,7 +268,7 @@ def run():
     print("=== Flight ===")
     outcome   = OUTCOME_COMPLETED
     telemetry = None
-    sd_sink   = None
+    sink      = None
     group     = None
     runner    = None
     line      = None
@@ -267,19 +277,17 @@ def run():
         vehicle = load_json(VEHICLE_FILE)
         flight_plan = load_json(FLIGHT_PLAN_FILE)
         check_throttle_range(vehicle)
+        record_to_sd = check_telemetry_sink(vehicle) == SINK_SD
         core = ControlCore(vehicle, flight_plan)
-        session_name = read_session_name()
+        session_name = read_session_name() if record_to_sd else None
 
         line = start_line.make()
-        sd_sink = SdSink(
-            sck=PIN_SD_SCK,
-            mosi=PIN_SD_MOSI,
-            miso=PIN_SD_MISO,
-            cs=PIN_SD_CS,
-            preallocate_bytes=vehicle["telemetry"]["preallocate_bytes"],
-        )
-        telemetry = init_session(vehicle, sd_sink, session_name)
-        print("Session: " + sd_sink.path)
+        sink = make_sd_sink(vehicle) if record_to_sd else NullSink()
+        telemetry = init_session(vehicle, sink, session_name)
+        if record_to_sd:
+            print("Session: " + sink.path)
+        else:
+            print("Telemetry is not recorded: telemetry.sink is none.")
 
         imu = make_imu(vehicle)
 
@@ -324,16 +332,16 @@ def run():
                 line.value(0)
             except Exception as e:
                 outcome = add_failure(outcome, "start line reset failed: " + abort_reason(e))
-        if sd_sink is not None and sd_sink.path is not None:
+        if sink is not None and sink.path is not None:
             try:
-                sd_sink.write_meta(outcome, facts)
+                sink.write_meta(outcome, facts)
             except Exception as e:
                 outcome = add_failure(outcome, "meta.txt write failed: " + abort_reason(e))
         try:
             if telemetry is not None:
                 telemetry.end_session()
-            elif sd_sink is not None:
-                sd_sink.close()
+            elif sink is not None:
+                sink.close()
         except Exception as e:
             outcome = add_failure(outcome, "closing the SD session failed: " + abort_reason(e))
         print_summary(outcome, facts)

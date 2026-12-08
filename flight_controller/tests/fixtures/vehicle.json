@@ -41,6 +41,7 @@
     "imu_invert": false
   },
   "telemetry": {
+    "sink": "sd",
     "sample_every": 20,
     "preallocate_bytes": 1048576
   }

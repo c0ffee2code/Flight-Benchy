@@ -13,6 +13,8 @@ consumer, plus what the bench keeps for itself.
 - **Configuration validators** through the same module; the PC checks a configuration before it reaches the Pico.
 - **Configuration schemas**: `vehicle.json` and `flight_plan.json`. The bench writes instances; it defines no keys of
   the vehicle's.
+- **Recorded log**: a bench run needs `telemetry.sink` `sd`, because it pulls `log.bin` from the card; `check_config.py`
+  refuses `none`.
 - **Start line**: GPIO 15 high from just before arming until the motors are stopped, and the `line_high_ticks_ms` fact,
   which places the wingman's encoder recording on the flight's time axis.
 - **Outcome**: the `Outcome:` console line and `meta.txt` carry how the run ended and the device facts. The bench judges;

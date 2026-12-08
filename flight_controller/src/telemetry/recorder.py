@@ -1,5 +1,6 @@
 import os
 import struct
+import sys
 import time
 from machine import Pin, SPI
 
@@ -162,6 +163,38 @@ class SdSink:
                 except Exception as e:
                     self.write_crash_log(e)  # log.tmp stays on SD; crash.log records why
         os.umount(_SD_MOUNT)
+
+
+class NullSink:
+    """Sink for a vehicle without an SD card: same methods as SdSink, nothing is stored.
+
+    Chosen by configuration only, never as a fallback for a card that failed to mount.
+    """
+
+    def init_session(self, session_name):
+        pass
+
+    @property
+    def path(self):
+        """None: there is no run directory."""
+        return None
+
+    def write_bytes(self, data):
+        """Discard the record. Called from the control loop, so it must not allocate."""
+        pass
+
+    def flush(self):
+        pass
+
+    def write_crash_log(self, exc):
+        pass  # no card to write to; flight.py prints the traceback to the console
+
+    def write_meta(self, outcome, facts):
+        """Nothing to write: the console summary carries the outcome and the facts."""
+        pass
+
+    def close(self):
+        pass
 
 
 class TelemetryRecorder:
