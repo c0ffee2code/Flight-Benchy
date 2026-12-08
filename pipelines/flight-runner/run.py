@@ -59,6 +59,7 @@ PREFLIGHT_RECORD_S = 90          # longest the start line stays high during the 
 RECORDER_START_TIMEOUT_S = 90    # upload, reset and start of the wingman's recorder
 RECORDER_FINISH_S = 15           # after the flight Pico exits; the recorder ends 30 ms after the line drops
 
+FLIGHT_SCRIPT = ROOT / "flight_controller" / "src" / "flight.py"
 PREFLIGHT_SWEEP = SCRIPTS / "preflight_sweep.py"
 PREFLIGHT_CHECK = SCRIPTS / "preflight_check.py"
 RECORD_ENCODER = SCRIPTS / "record_encoder.py"
@@ -115,10 +116,10 @@ def write_manifest(folder, manifest):
     (folder / MANIFEST_FILE).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
 
-def run_flight(log_path, timeout_s):
-    """Run flight.py on the Pico, teeing its console to log_path. Returns (returncode, console, timed_out)."""
+def run_on_pico(script, log_path, timeout_s):
+    """Run a script on the flight Pico, teeing its console to log_path. Returns (returncode, console, timed_out)."""
     proc = subprocess.Popen(
-        [PYTHON, "-m", "mpremote", "connect", COM_PORT, "run", str(ROOT / "flight_controller" / "src" / "flight.py")],
+        [PYTHON, "-m", "mpremote", "connect", COM_PORT, "run", str(script)],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
     )
     timed_out = []
@@ -175,6 +176,32 @@ def finish_recorder(proc, timeout_s=RECORDER_FINISH_S):
     for line in out.splitlines():
         sys.stderr.write("[wingman] " + line + "\n")
     return None if killed else proc.returncode
+
+
+def run_preflight(folder):
+    """Sweep the lever while the wingman records, then judge the sweep on the PC.
+
+    The flight Pico must be in a fresh interpreter. Writes the sweep's files into folder. Returns None when
+    the preflight passed, otherwise (message, rig_state).
+    """
+    try:
+        recorder = start_recorder(folder / PREFLIGHT_STREAM_FILE, PREFLIGHT_RECORD_S, upload=True)
+    except RecorderError as e:
+        return f"encoder recorder did not start: {e}", "ok"  # nothing was armed
+    returncode, console, timed_out = run_on_pico(PREFLIGHT_SWEEP, folder / PREFLIGHT_SWEEP_LOG, PREFLIGHT_TIMEOUT_S)
+    finish_recorder(recorder)
+    if timed_out:
+        # Killing mpremote leaves the sweep running on the Pico; a reset ends the DShot signal
+        quiet_hard_reset()
+        return f"preflight sweep killed after {PREFLIGHT_TIMEOUT_S}s", "needs_human"
+    if returncode != 0:
+        return error_summary(console, returncode), "needs_human"
+    r = subprocess.run([PYTHON, str(PREFLIGHT_CHECK), str(folder)], capture_output=True, text=True)
+    sys.stderr.write(r.stdout)
+    sys.stderr.write(r.stderr)
+    if r.returncode != 0:
+        return error_summary(r.stdout + r.stderr, r.returncode), "needs_human"
+    return None
 
 
 def read_manifest(folder):
@@ -255,7 +282,7 @@ def main():
                                   upload=False)
     except RecorderError as e:
         start_failure("record", f"encoder recorder did not start: {e}")
-    returncode, console, timed_out = run_flight(folder / RUN_LOG_FILE, flight_timeout)
+    returncode, console, timed_out = run_on_pico(FLIGHT_SCRIPT, folder / RUN_LOG_FILE, flight_timeout)
     finish_recorder(recorder)
     match = OUTCOME_RE.findall(console)
     manifest["outcome"] = match[-1].strip() if match else None
