@@ -7,7 +7,7 @@ Guidance for work inside the vehicle repository. Conventions and pointers only; 
 
 The vehicle: a hardware-free control core, the flight program for a Raspberry Pi Pico 2 (RP2350, MicroPython), and their
 tests. The target is a three-axis X-quad; the single-axis lever stays supported as a vehicle profile for regression and
-tuning. A bench consumes this repository as a git submodule.
+tuning. Today the bench lives in the same repository; once extracted, it will consume this one as a git submodule.
 
 ## Hard boundaries
 
@@ -31,6 +31,10 @@ tuning. A bench consumes this repository as a git submodule.
 
 `python -m pytest` from this folder. It must pass with nothing outside the folder on the path. Plain pytest, PC only;
 nothing imports `machine`.
+
+Deployment is not self-contained yet: the flight Pico is loaded with the drivers in the root `dependencies/` folder
+and the deploy list in the bench's `pipelines/flight-runner/scripts/deploy.py` (`SPEC.md`, section 7). Do not add
+a driver or a deploy entry here without that section being updated.
 
 ## Style
 

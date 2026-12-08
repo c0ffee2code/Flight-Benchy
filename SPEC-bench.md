@@ -23,7 +23,9 @@ consumer, plus what the bench keeps for itself.
   the vehicle only reports.
 - **Run folder**: `vehicle.json`, `flight_plan.json`, `log.tmp` or `log.bin`, `meta.txt`, and `crash.log` after a
   failure, in a folder named by the bench.
-- **Deploy manifest**: `deploy_manifest.json` lists every file for the Pico; the bench's deploy step reads it.
+- **Deploy list**: the files the flight Pico needs. Today the list is in the bench's `pipelines/flight-runner/scripts/deploy.py`,
+  which takes the vehicle's source from `flight_controller/src/` and the drivers from the root `dependencies/`. Owning
+  the list and the drivers moves to the vehicle at extraction (`flight_controller/SPEC.md`, section 7).
 - **Self-contained tests**: the vehicle's tests pass on their own; the bench does not run them on the vehicle's behalf,
   except as a gate before a flight.
 
@@ -38,7 +40,7 @@ deliberately and reads the vehicle's changelog first.
 - The preflight sweep and its check.
 - The runner (`pipelines/flight-runner/`): session naming, validation, deploy, preflight, flight, pull, encoder merge.
 - The analyser (`pipelines/flight-analyser/`).
-- The tuning logs, the flight data and the decision records about the bench.
+- The flight data and the decision records about the bench.
 
 The bench never edits a file inside the vehicle's folder as part of a run, and never imports vehicle source other than
 through the PC module (`pipelines/flight-runner/scripts/vehicle_path.py` puts the vehicle's folder on the path).

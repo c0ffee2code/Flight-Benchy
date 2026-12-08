@@ -22,7 +22,7 @@ the source.
 ## 2. Scope and non-goals
 
 In scope: everything that runs on the flight Pico, the PC-side helpers that read what the vehicle writes
-(`pc/`, section 6), the vehicle's tests, its configuration schemas, and the manifest of files to deploy.
+(`pc/`, section 6), the vehicle's tests, its configuration schemas, and the list of files to deploy (section 7).
 
 Not in scope, and never imported or read by the vehicle:
 
@@ -132,7 +132,7 @@ The vehicle owns two configuration schemas and their validators. A consumer writ
 - **`telemetry.sink`** is required: `sd` records on the SD card, `none` records nothing and leaves the card's pins alone.
   There is no default and no fallback: with `sd`, a card that does not mount aborts the run.
 - **`flight_plan.json`** (the command the vehicle accepts): `setpoint` (roll, pitch and yaw; only roll is used today),
-  `duration_s` (null means no limit) and the vehicle profile (not read yet, see Open questions).
+  and `duration_s` (null means no limit). The file has no profile field yet (see Open questions).
 
 Rules:
 
@@ -169,15 +169,25 @@ in a changelog the consumer reads before it updates the submodule.
 
 ## 7. Dependencies
 
-The vehicle owns its drivers as git submodules under `dependencies/` and lists every file that goes to the Pico in a
-`deploy_manifest.json` (source path to Pico path); a consumer's deploy step reads the manifest and nothing else.
+The vehicle's tests pass without any of these (section 8). Its deployment does not: the flight Pico is loaded with the
+drivers from the repository's root `dependencies/` folder, which the vehicle shares with the bench. The drivers are git
+submodules there, and no `deploy_manifest.json` exists. The list of files to upload is in the bench's deploy step
+(`pipelines/flight-runner/scripts/deploy.py`): the vehicle's source from `src/`, and the drivers below from the root.
 
-- BNO085 IMU driver (`bno08x`, `i2c`).
-- DShot driver (`dshot_pio`, `motor_group`) and the pieces of the DShot test bench that the vehicle imports at run time
-  (`core1_runner`, `start_line`).
-- PCF8523 real-time clock driver: owned by the vehicle for on-board session naming; unused by a flight today.
+The drivers the flight program uses:
+
+- BNO085 IMU driver (`bno08x`, `i2c`), from `dependencies/BNO085`.
+- DShot driver (`dshot_pio`, `motor_group`, and the rest of the driver), from `dependencies/DShot/driver`, and the pieces
+  of the DShot test bench that the flight program imports at run time (`core1_runner`, `start_line`), from
+  `dependencies/DShot/tests/bench`.
+- PCF8523 real-time clock driver, in `dependencies/PCF8523`: not uploaded by the deploy step today, and unused by a
+  flight. It is meant for on-board session naming (IDEA-011).
 - The SD card driver is part of `src/telemetry/`.
-- The AS5600 driver is not the vehicle's: it belongs to the bench.
+- The AS5600 driver (`dependencies/AS5600`) is not the vehicle's: it belongs to the bench.
+
+Extraction still needs these: the drivers become submodules of the vehicle's repository; the deploy list moves into the
+vehicle, as a manifest or as its own deploy step; and the bench's submodule entries for the drivers are removed once the
+bench consumes the vehicle (section 9).
 
 ## 8. Self-containment rule
 
@@ -203,8 +213,8 @@ The folder is to become its own repository, with the bench consuming it as a sub
 
 Not settled by the code as it stands:
 
-- **Profile selection.** `flight_plan.json` has a profile field in the plan, but nothing selects a mixer by profile yet:
-  the control core builds the lever mixer directly. The field's values and where the choice is made are open.
+- **Profile selection.** `flight_plan.json` has no profile field yet, and nothing selects a mixer by profile: the control
+  core builds the lever mixer directly. The field's values and where the choice is made are open.
 - **Imports from the DShot test bench.** The flight program imports `core1_runner` and `start_line`, which live in the
   DShot test bench submodule, not in the DShot driver. Whether they move into the vehicle's `src/` or stay a
   dependency is open.

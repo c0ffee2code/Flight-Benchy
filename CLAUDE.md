@@ -14,14 +14,14 @@ This file holds conventions and pointers, not facts about the setup. Where every
   structure, session folders, config layout, deploying and running): `README.md`.
 - **Goals and their status:** `README.md`, "Roadmap". **Open problems and proposals:** `ideas/` (IDEA-NNN).
 - **Why things are the way they are:** `decision/` (DR-NNN).
-- **Tuning history:** `tuning/`; **flight data:** `test_runs/flights/`.
+- **Flight data:** `test_runs/flights/`.
 
 ## Development Environment
 
 - **Pico code** (`flight_controller/src/`, `bench/`, `tools/`, the Pico-side scripts in `pipelines/flight-runner/scripts/`):
   MicroPython on the RP2350. `flight_controller/` is the vehicle, on its way to its own repository: `src/` is everything
   that flies on the drone and `tests/` every test of it. Nothing in `src/`
-  reads the encoder or the `bench` config section; its only bench hook is the start line output (DR-018).
+  reads the encoder or `bench.json`; its only bench hook is the start line output (DR-018).
 - **PC code** (`pipelines/`, `tests/`): CPython. Tests: `python -m pytest` (the pipelines' `tests/` and the vehicle's
   `flight_controller/tests/`).
 - The flight Pico is on **COM7**; everything reaches it through `mpremote`. The wingman (second Pico, the encoder recorder)
@@ -54,15 +54,14 @@ This file holds conventions and pointers, not facts about the setup. Where every
   or IMU-state causes (tare, calibration drift) unless the owner raises them. Report what the telemetry shows; state
   run-to-run variance at identical config as variance, without a list of possible causes.
 - The bench runs on a DC power supply, never batteries.
-- Machine-generated files (JSON, CSV) may be parsed by scripts. Markdown written by people or by Claude (tuning logs,
-  reports, decision records) is read with the Read tool, never with a regex parser.
+- Machine-generated files (JSON, CSV) may be parsed by scripts. Markdown written by people or by Claude (reports,
+  decision records) is read with the Read tool, never with a regex parser.
 
 ## Where documents live
 
 - **`README.md`** describes the bench and the project as they are now, and the roadmap.
 - **`decision/`** holds decision records: see `.claude/rules/decision-records.md`.
 - **`ideas/`** is the backlog: one IDEA-NNN file per open problem or proposal.
-- **`tuning/`** holds tuning session logs. Only the `tune-config` skill writes them.
 - **`specification/`** holds datasheets and external reference material, nothing about our own setup.
 - **This file** holds conventions only. Status, results, plans and setup facts do not go here.
 

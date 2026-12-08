@@ -25,7 +25,7 @@ Add these as named fields in `bench.json` (a `bench` section of one config file 
 ## Motivation
 
 - **Gate check**: ~~`gate.py` uses a hardcoded `_STANDARD_START_DEG = 51.0`~~
-  **RESOLVED (2026-06-06)**: `bench.start_angle_deg` added to config.json; `gate.py`
+  **RESOLVED (2026-06-06)**: `bench.start_angle_deg` added to the bench configuration (`bench.json` today); `gate.py`
   reads it from there. All historical run configs backfilled with 51.0.
 - **Reset position validation**: done differently (DR-018): the preflight sweep checks from the
   encoder that each push reaches its end and that the lever ends at `bench.start_angle_deg`.

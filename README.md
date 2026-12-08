@@ -130,7 +130,7 @@ BNO085 sensor calibration (accel, gyro, magnetometer) and all-axes tare complete
 
 ### M2a: Telemetry logging (black box) — DONE
 
-Timestamped CSV logging to SD card via SD card breakout + PCF8523 RTC breakout. Each run creates a folder (`/sd/flights/YYYY-MM-DD_hh-mm-ss/`) containing `log.csv`, `vehicle.json` and `flight_plan.json` (raw copies of the deployed config — source of truth for analysis). `ticks_ms` provides precise row timing. See [DR-002](decision/DR-002-telemetry-logging.md).
+Binary telemetry logging to SD card via SD card breakout. Each run creates a folder (`/sd/flights/<session>/`) containing the telemetry log (`log.tmp` or `log.bin`, decoded to `log.csv` on the PC), `vehicle.json` and `flight_plan.json` (raw copies of the deployed config — source of truth for analysis). `ticks_ms` provides precise row timing. See [DR-002](decision/DR-002-telemetry-logging.md).
 
 Motor pins reassigned from GPIO 4/5 → 6/7 → 10/11 (freeing GPIO 4/5 for PCF8523 RTC, then RGB LED pins), and later to GPIO 6-9 for the four-motor ESC once the Display Pack was removed (DR-017).
 
@@ -202,7 +202,7 @@ A bimodal settling mode was present in ~1/3 of runs: the lever reached setpoint 
 | HoldMAE_s (post-settle) | 1.9–3.3° |
 | Gains | angle kp=3.0 ki=0.05 kd=0.5 iterm_limit=5; rate kp=0.5 kd=0.009 |
 
-See `decision/DR-008-cascaded-pid.md` Amendment 2026-05-14 and `tuning/2026-05-14-reduce-oscillation-hold-60s.md`.
+See `decision/DR-008-cascaded-pid.md` Amendment 2026-05-14.
 
 **Depends on:** mechanical rebuild, M4.
 
@@ -213,7 +213,7 @@ The goal was every KPI passing at a ±9° band.
 - Confirmation then failed nine times in a row. The wire harness (no slip ring) shifts the mechanical equilibrium at each reset, which changes the IMU-encoder bias. Runs passed only with that bias below −1.45°.
 - `tolerance_deg` went back to 10. Measuring IMU against encoder across re-mounts ([IDEA-003](ideas/IDEA-003-fixed-frame-imu-noise-floor.md)) is the next step there.
 
-A later `angle_kd` sweep (0.5→0.7, 2026-05-31) settled on 0.65. See `tuning/2026-05-18-tolerance-band-9deg.md`.
+A later `angle_kd` sweep (0.5→0.7, 2026-05-31) settled on 0.65.
 
 ### Bidirectional DShot, four motors, PC-orchestrated runs — IN PROGRESS (2026-11-15)
 
@@ -270,7 +270,7 @@ Actuator nonlinearity compensation (per-motor thrust curve inversion) remains a 
 
 ### ~~I-term relax for large disturbances~~ — CLOSED (solved differently, 2026-05-14)
 
-The symptom this item described — post-disturbance overshoot from I-term accumulation — was the root cause of the bimodal slow-settle mode. Resolved by reducing `iterm_limit` from 100 to 5, which caps approach-phase accumulation at ≤5 deg/s without freezing integration. Hold I-term equilibrium (1–3 deg/s) is well within the new limit. No code change required. See `tuning/2026-05-14-reduce-oscillation-hold-60s.md`.
+The symptom this item described — post-disturbance overshoot from I-term accumulation — was the root cause of the bimodal slow-settle mode. Resolved by reducing `iterm_limit` from 100 to 5, which caps approach-phase accumulation at ≤5 deg/s without freezing integration. Hold I-term equilibrium (1–3 deg/s) is well within the new limit. No code change required.
 
 ### ~~Telemetry not flushed on crash~~ — FIXED
 
@@ -301,7 +301,7 @@ See [DR-001, "Test Bench vs Real Drone" section](decision/DR-001-pid-lever-stabi
 │   │   │   ├── mixer.py     # LeverMixer: differential thrust, M3 follows M1, M4 follows M2
 │   │   │   └── record_format.py # The telemetry record, shared with the PC decoder
 │   │   └── telemetry/
-│   │       ├── recorder.py  # TelemetryRecorder, SdSink
+│   │       ├── recorder.py  # TelemetryRecorder, SdSink, BlackholeSink (telemetry.sink "none")
 │   │       └── sdcard.py    # SD card SPI driver (micropython-lib, with stop bit fix)
 │   ├── pc/                  # What the PC imports: log.bin decoder, ControlCore, config checks (never deployed)
 │   └── tests/               # Every test of the vehicle: control, PID, mixer, closed-loop simulation
@@ -316,9 +316,8 @@ See [DR-001, "Test Bench vs Real Drone" section](decision/DR-001-pid-lever-stabi
 ├── tests/                   # PC tests of the pipelines and their contract with the Pico (pytest)
 ├── tools/                   # Pico utilities: tare.py (IMU tare), clear_sd.py
 ├── test_runs/flights/       # One folder per run: session.json, run.log, vehicle/flight_plan/bench/specification json, log.csv, analysis/
-├── tuning/                  # Tuning session logs
 ├── ideas/                   # IDEA-NNN improvement proposals
-├── decision/                # Decision Records (DR-001 to DR-018)
+├── decision/                # Decision Records (DR-001 to DR-019)
 └── specification/           # Datasheets and reference material
 ```
 

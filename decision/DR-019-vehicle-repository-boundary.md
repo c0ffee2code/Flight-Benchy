@@ -110,3 +110,18 @@ remains a supported vehicle profile for regression and tuning. This record fixes
   module.
 - A dry run of the extraction in a scratch clone keeps the history of the flight code across the move in DR-018, and the
   tests pass in the result.
+
+## Implementation state
+
+Done in the repository: the vehicle's two configuration files and their schemas (sections 2 and 5); the run folder
+holding only the vehicle's own files; the PC module under `flight_controller/pc/`, which the bench imports; the record
+format defined once, with its round-trip test inside the vehicle's tests; and the vehicle's tests passing from inside
+its folder.
+
+Deferred, with the drivers (section 3): the IMU, DShot and clock drivers are still git submodules in the repository's
+root `dependencies/` folder, shared with the bench, and the list of files to deploy is still the bench's
+`pipelines/flight-runner/scripts/deploy.py`. No manifest exists in the vehicle's folder. The vehicle's tests do not use
+these drivers, so they pass without them. Nothing under `flight_controller/` has moved to own them.
+
+Extraction still needs: the drivers moved in as the vehicle's submodules, the deploy list moved with them, and the
+bench's submodule entries for those drivers removed once the bench consumes the vehicle.
