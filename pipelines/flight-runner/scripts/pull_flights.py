@@ -45,6 +45,9 @@ from pc import decode_records  # noqa: E402
 
 # The encoder is not on the flight Pico: ENC_ROLL is added by merge_encoder() from the wingman's
 # recording, at the position it had when the Pico logged it.
+# The record carries the cycle times in microseconds (DT_US, MAX_DT_US); the CSV gives them in milliseconds with
+# microsecond resolution, under the column names the analysis reads.
+US_PER_MS = 1000
 _LOG_CSV_HEADER  = (
     "T_MS,"
     "IMU_QR,IMU_QI,IMU_QJ,IMU_QK,IMU_GRV_ACC,GRV_LAG_MS,"
@@ -147,7 +150,7 @@ def _decode_log_bin(raw):
          gyro_x, gyro_acc, gyro_lag,
          ang_err, ang_p, ang_i, ang_d, rate_sp,
          rate_err, rate_p, rate_i, rate_d, pid_out,
-         m1, m2, m3, m4, dt_ms, max_dt,
+         m1, m2, m3, m4, dt_us, max_dt_us,
          cap1, cap2, cap3, cap4) = record
         lines.append(
             f"{t_ms},"
@@ -155,7 +158,7 @@ def _decode_log_bin(raw):
             f"{gyro_x:.2f},{int(gyro_acc)},{gyro_lag:.2f},"
             f"{ang_err:.2f},{ang_p:.2f},{ang_i:.2f},{ang_d:.2f},"
             f"{rate_sp:.2f},{rate_err:.2f},{rate_p:.2f},{rate_i:.2f},{rate_d:.2f},"
-            f"{pid_out:.2f},{m1},{m2},{m3},{m4},{dt_ms},{max_dt},"
+            f"{pid_out:.2f},{m1},{m2},{m3},{m4},{dt_us / US_PER_MS:.3f},{max_dt_us / US_PER_MS:.3f},"
             f"{capture_to_erpm(cap1)},{capture_to_erpm(cap2)},{capture_to_erpm(cap3)},{capture_to_erpm(cap4)}"
         )
     return "\n".join(lines) + "\n"

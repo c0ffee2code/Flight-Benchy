@@ -35,8 +35,8 @@ def capture(frame, token=1):
 
 
 def test_csv_header_matches_the_record_fields():
-    """One column per field, in record order; each raw capture is written as that motor's eRPM."""
-    expected = [name.replace("CAPTURE_", "ERPM_") for name in FIELD_NAMES]
+    """One column per field, in record order; each raw capture is written as that motor's eRPM, each cycle time in ms."""
+    expected = [name.replace("CAPTURE_", "ERPM_").replace("DT_US", "DT_MS") for name in FIELD_NAMES]
     assert pull_flights._LOG_CSV_HEADER.split(",") == expected
 
 
@@ -73,3 +73,11 @@ def test_decoded_csv_row_carries_erpm_columns():
     assert fields["ERPM_M2"] == ""
     assert fields["ERPM_M3"] == str(round(60_000_000 / 2912))
     assert fields["M4"] == "210"
+
+
+def test_cycle_times_are_written_in_ms_with_microsecond_resolution():
+    values = [1000] + [0.0] * 19 + [200, 210, 200, 210, 4321, 70_005] + [0, 0, 0, 0]
+    header, row = pull_flights._decode_log_bin(struct.pack(RECORD_FMT, *values)).strip().split("\n")
+    fields = dict(zip(header.split(","), row.split(",")))
+    assert fields["DT_MS"] == "4.321"
+    assert fields["MAX_DT_MS"] == "70.005"
