@@ -22,11 +22,11 @@ pointer to the record that says why where one exists.
    algorithm parameter and are copied raw into each run folder; `bench.json` holds the bench's. None is ever
    re-serialised. Validation of config keys is all or none: do not add a guard for one key
    while its siblings use raw access.
-5. **Signs come from config, never from hardcoded negations.** IMU orientation is `vehicle.sensor_orientation`:
-   `imu_invert` covers both roll and the gyro, which measure the same physical axis. Control signs are `vehicle.signs`.
-   All angles are in encoder convention: positive = M1 end lower (README, "Sign convention"; the setpoint: DR-014).
-   Raw IMU values become angle and rate only through `ControlCore.imu_roll()` / `gyro_rate()`, which the PC's preflight
-   check uses too.
+5. **Signs come from configuration, never from hardcoded negations.** The IMU's mounting is
+   `vehicle.sensor_orientation.body_from_imu`; which motors turn the body about each axis is the mix table,
+   `vehicle.mixer.motors`. All angles and rates are in the body's axes (x forward, y right, z down). Raw IMU values
+   become angle and rate only through `ControlCore.attitude()` / `body_rates()` (and the same remap inside `step()`),
+   which a consumer's checks use too.
 6. **`core/` stays hardware-free** (no `machine`, `utime`, `micropython` imports), so it is unit-tested on the PC.
 7. **The flight controller is the vehicle, not the bench.** Nothing in `flight_controller/src/` reads the encoder or the
    bench configuration; it reads `vehicle.json` and `flight_plan.json` only. Its one bench hook is the start line output, which

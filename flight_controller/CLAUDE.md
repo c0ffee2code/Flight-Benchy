@@ -6,16 +6,17 @@ Guidance for work inside the vehicle repository. Conventions and pointers only; 
 ## What this is
 
 The vehicle: a hardware-free control core, the flight program for a Raspberry Pi Pico 2 (RP2350, MicroPython), and their
-tests. The target is a three-axis X-quad; the single-axis lever stays supported as a vehicle profile for regression and
-tuning. Today the bench lives in the same repository; once extracted, it will consume this one as a git submodule.
+tests. The vehicle is the three-axis X-quad, as if it flew free; a test rig may hold some of its axes still, and the
+vehicle does not know which. Today the bench lives in the same repository; once extracted, it will consume this one as a git submodule.
 
 ## Hard boundaries
 
 - No encoder, no bench configuration, no acceptance specification: nothing here reads or names them.
 - No imports from outside this folder, and no root-level file on the test path.
 - The vehicle copies only its own configuration files into a run folder.
-- The public surface (`SPEC.md`, section 6) changes only with a version bump and a changelog entry; the record format
-  (`src/core/record_format.py`), the recorder's packing call and the round-trip test change in the same commit.
+- The public surface (`SPEC.md`, section 6) changes together with what pairs with it: the record format
+  (`src/core/record_format.py`), the recorder's packing call and the round-trip test change in the same commit. The
+  project is pre-alpha: no versioning, changelog or backward compatibility.
 - Nothing runs on hardware without the owner setting the hardware up first and giving the go: deploy, motor check, arming,
   flight.
 

@@ -22,10 +22,11 @@ How the code works is in `SPEC.md`. These are the rules to keep.
 4. **The vehicle's configuration files are the single source of truth** for every algorithm parameter (`vehicle.json`
    and `flight_plan.json`, see `SPEC.md`). Each is copied raw into the run folder, never re-serialised. Validation of
    keys is all or none: do not add a guard for one key while its siblings use raw access.
-5. **Signs come from configuration, never from hardcoded negations.** IMU orientation is `vehicle.sensor_orientation`:
-   `imu_invert` covers both roll and the gyro, which measure the same physical axis. Control signs are `vehicle.signs`.
-   Raw IMU values become angle and rate only through `ControlCore.imu_roll()` / `gyro_rate()`, which the consumer's
-   preflight check uses too.
+5. **Signs come from configuration, never from hardcoded negations.** The IMU's mounting is
+   `vehicle.sensor_orientation.body_from_imu`; which motors turn the body about each axis is the mix table,
+   `vehicle.mixer.motors`. All angles and rates are in the body's axes (x forward, y right, z down). Raw IMU values
+   become angle and rate only through `ControlCore.attitude()` / `body_rates()` (and the same remap inside `step()`),
+   which a consumer's checks use too.
 6. **`core/` stays hardware-free** (no `machine`, `utime`, `micropython` imports), so it is unit-tested on the PC.
 7. **The vehicle is not the bench.** Nothing here reads the encoder or any bench configuration, and nothing is imported
    from outside this repository. Its one bench hook is the start line output, which times the consumer's encoder
@@ -36,5 +37,4 @@ How the code works is in `SPEC.md`. These are the rules to keep.
    on the path, a configuration of the tests' own). A test that needs a bench, a wingman or a PC pipeline belongs to the
    consumer.
 10. **The telemetry record format is defined once, in `core/record_format.py`**, which the recorder and the PC decoder
-    (`pc/`) import. A change to it changes the recorder's packing call and the round-trip test in the same change, with a
-    version bump.
+    (`pc/`) import. A change to it changes the recorder's packing call and the round-trip test in the same change.

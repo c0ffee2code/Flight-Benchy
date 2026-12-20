@@ -21,13 +21,14 @@ Read `SPEC.md`, `.claude/rules/flight-code.md` and `.claude/rules/pico-code-styl
    (list or tuple construction, closures, formatting). Name each allocation you find, and say whether it is new in the
    diff or already there.
 4. **Signs from configuration.** No hardcoded negation of an angle, rate or output; raw IMU values reach the controller
-   only through `imu_roll` and `gyro_rate`.
+   only through the mounting (`attitude`, `body_rates`, the remap in `step`), and motor directions only through the
+   mix table.
 5. **Throttle range.** Throttle is 0 or 48-500; the range check still runs before arming; nothing clamps where the
    driver is meant to raise.
 6. **Hardware-free core.** `src/core/` imports no `machine`, `utime` or `micropython`.
 7. **Public surface.** A change to the record layout, the sign helpers, the validators, the start line, the `Outcome:`
-   line, `meta.txt`, the run folder or a schema comes with the matching `pc/` change, a round-trip test, a version bump
-   and a changelog entry.
+   line, `meta.txt`, the run folder or a schema comes with the matching `pc/` change and a round-trip test.
+   The project is pre-alpha: no version bump, changelog or compatibility path is expected.
 8. **Configuration.** Validation of keys is all or none; configuration files are copied raw.
 9. **Style.** No `_` prefixes in new code, named constants, imports at the top, ASCII console text, documentation that
    stands alone (no review IDs, ticket numbers or dates).

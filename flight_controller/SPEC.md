@@ -9,15 +9,16 @@ the source.
 
 ## 1. Purpose and north star
 
-- **Target:** a three-axis X-quad flown from a Pico 2: attitude from the full quaternion, cascaded angle and rate loops
-  per axis, an X-quad mixer, upward thrust (IDEA-012).
-- **Supported meanwhile:** the single-axis lever, as a vehicle profile. It stays supported for regression and tuning:
-  one axis free, motors pushing down, cascaded PID on the BNO085 game rotation vector and calibrated gyroscope.
+- **The vehicle is the drone flying free:** a three-axis X-quad flown from a Pico 2, with attitude from the full
+  quaternion, cascaded angle and rate loops per axis, an X-quad mixer and upward thrust (IDEA-012). There is one
+  vehicle and no other mode.
+- **Rigs constrain, the vehicle does not know.** A test rig may free one, two or three degrees of freedom. The vehicle
+  runs all its loops whatever the rig holds still; making a locked axis sit at its setpoint (so its loop does not
+  saturate) is the rig's business.
 - **Before free flight:** on-board arm and disarm, failsafes (loss of link, tilt limit, spin fuse), a flight log and a
-  control input that need no PC (IDEA-011). None of this is built.
-- **Profile seam.** The mixer is the part that differs between profiles. Today only the lever mixer exists, and the
-  control core builds it directly. The quad mixer is not built; a profile selection is a seam to be opened, not a
-  feature.
+  control input that need no PC (IDEA-011). None of this is built. The start-up ramps the motors to the base throttle
+  with the control loop off (section 3); on a free frame that is open-loop thrust near hover, and has to become a ramp
+  inside the closed loop, with the integrators held until the vehicle is airborne.
 
 ## 2. Scope and non-goals
 
@@ -29,7 +30,7 @@ Not in scope, and never imported or read by the vehicle:
 - the AS5600 encoder and anything that reads it;
 - the bench configuration (start angle, encoder settings) and the acceptance specification;
 - PC pipeline code: running a flight, preflight, pulling, analysis;
-- the quad mixer, failsafes, on-board arming (not built, see section 1).
+- failsafes and on-board arming (not built, see section 1).
 
 The vehicle's one hook for a bench is the start line output (section 6).
 
@@ -37,13 +38,13 @@ The vehicle's one hook for a bench is the start line output (section 6).
 
 ### Layout
 
-- `src/core/` is hardware-free: no `machine`, `utime` or `micropython` imports. It holds the cascaded PID controller,
-  the lever mixer, the control core and the telemetry record's definition (`record_format.py`), and is unit-tested on
-  the PC.
+- `src/core/` is hardware-free: no `machine`, `utime` or `micropython` imports. It holds the PID controller,
+  the X-quad mixer (`mixer.py`), the control core (`control.py`), the fuses (`fuses.py`), the motor start-up (`startup.py`) and the telemetry
+  record's definition (`record_format.py`), and is unit-tested on the PC.
 - `src/flight.py` is the entry point, started from outside (today by the PC through `mpremote`). `src/motors.py` builds,
   arms and stops the motors. `src/telemetry/` holds the recorder and the SD card driver.
 - `src/board.py` holds the IMU's I2C bus, pins and address; `src/imu.py` brings the IMU up; `src/core/attitude.py` turns a
-  quaternion into roll, pitch and yaw; `src/imu_axes_check.py` is a readout of the raw three-axis IMU for checking the
+  quaternion into roll, pitch and yaw and holds the IMU's mounting; `src/imu_axes_check.py` is a readout of the raw three-axis IMU for checking the
   mounting (no motors, no SD card).
 - `tests/` holds every test of the vehicle: plain pytest, PC only.
 - `pc/` holds what a PC-side consumer imports (section 6): CPython only, never deployed. It is hardware-free, never
@@ -51,43 +52,66 @@ The vehicle's one hook for a bench is the start line output (section 6).
 
 ### Control core
 
-`ControlCore` is a cascaded controller driven once per inner cycle with raw IMU values (quaternion components, the
-gyroscope's x reading, the elapsed time, the measured report lag of the rotation vector). It is built as
-`ControlCore(vehicle, flight_plan)` from the two parsed configuration files, each a plain dictionary; it never sees
-a bench file or a merged dictionary.
+`ControlCore` (`core/control.py`) is a cascaded controller driven once per inner cycle with raw IMU values (the
+rotation vector's quaternion, the gyroscope's three readings, the elapsed time, the measured report lag of the rotation
+vector). It is built as `ControlCore(vehicle, flight_plan)` from the two parsed configuration files, each a plain
+dictionary; it never sees a bench file or a merged dictionary. Everything is in the body's axes (x forward, y right,
+z down; roll positive right side down, pitch positive nose up, yaw positive nose right).
 
-- The outer angle loop runs every `rate frequency / angle frequency` inner cycles. It computes the angle error from the
-  roll angle plus a feedforward lead (measured report lag plus a fixed actuator lag times the roll rate), minus the
-  setpoint, and outputs a rate setpoint.
-- The inner rate loop runs every cycle and tracks that rate on the calibrated gyroscope; its D term uses the measurement,
-  not the error.
-- The mixer turns the rate loop's output into four motor throttles around a base throttle: motors 3 and 4 follow
-  motors 1 and 2.
-- All signs come from configuration (section 5). The raw-to-controller conversions are `ControlCore.imu_roll` and
-  `ControlCore.gyro_rate`.
-- The constructor refuses a configuration whose base throttle plus or minus the rate loop's output limit leaves the
-  throttle range.
+- The IMU's mounting, `sensor_orientation.body_from_imu`, a signed permutation with determinant +1, remaps the rotation
+  vector and the gyroscope into the body's axes. Roll, pitch and yaw come from the full quaternion (ZYX).
+  `ControlCore.attitude` and `ControlCore.body_rates` are those conversions, for a consumer to judge raw IMU values as
+  the controller sees them.
+- Roll and pitch: the outer angle loops run every `rate frequency / angle frequency` inner cycles. Each computes its
+  error as the setpoint minus the angle extrapolated by its rate times the feedforward lead (measured report lag plus a
+  fixed actuator lag), and outputs a rate setpoint.
+- Roll, pitch and yaw rate loops run every cycle on the calibrated gyroscope; their D terms use the measurement, not
+  the error. Yaw has no angle loop: the game rotation vector has no magnetometer, so its yaw drifts; the yaw rate
+  setpoint is zero.
+- Both loops run on measured time. The flight loop measures each cycle in microseconds and passes it as the rate
+  loops' dt; the angle loops' dt is the sum of the cycle times since their previous run. The IMU delivers below the
+  configured rate (the loop is skipped while no new gyroscope sample is in), so a fixed nominal period would scale the
+  angle loops' I and D terms by the ratio of the two rates.
+- Every error is setpoint minus measurement, and a positive output asks for a positive turn. The X-quad mix table
+  (`mixer.motors`, one roll, pitch and yaw factor of +1 or -1 per motor, in motor order) says which motors give it;
+  each motor gets the base throttle plus its factors times the three outputs, clamped to the throttle range. The
+  mounting and the mix table are the only signs.
+- The constructor refuses a base throttle that the sum of the three rate output limits would push out of range, a
+  mix table that puts torque into the collective throttle, a mounting that is not a rotation, and a rate loop
+  frequency that is not a whole multiple of the angle loop's.
 
 ### Flight loop
 
 `flight.run()` does one flight:
 
 1. load configuration, check the throttle range against the driver's limits and the telemetry sink, build the control
-   core, and with sink `sd` read the session name the caller put on the Pico;
+   core, read the start-up and fuse settings (refused here, before anything is armed), and with sink `sd` read the
+   session name the caller put on the Pico;
 2. create the start line output; with sink `sd` mount the SD card, create the session folder and open the log, with
    sink `none` record nothing;
 3. bring up the IMU: game rotation vector for the outer loop and calibrated gyroscope for the inner loop at the
    configured rates;
 4. start the motors, raise the start line, record the tick at which it was raised, arm (waits until every ESC replies);
-5. settle all motors at the minimum throttle, ramp to the base throttle, dwell;
+5. settle all motors at the minimum throttle, ramp to the base throttle, dwell, as `vehicle.json`'s `startup` section
+   sets;
 6. run the control loop for the configured duration, or without limit when the duration is null;
-7. in `finally`, whatever happened: stop the motors, lower the start line, write `meta.txt`, close the log, print the
-   summary. Each cleanup step is guarded on its own.
+7. in `finally`, whatever happened: stop the motors, lower the start line, then, after an abort, print the traceback
+   and write `crash.log`, then write `meta.txt`, close the log, print the summary. Each cleanup step is guarded on its
+   own. Nothing slow (console, SD card) runs between an abort and the motors' stop: the card may be what failed, and
+   the motors hold their last throttle until they are stopped.
 
 The inner loop runs on IMU data delivery: when the IMU has no new packet the cycle is skipped after a short yield, and a
-packet without a new gyroscope sample is skipped as well. Two fuses abort the run by raising: IMU staleness (no packet
-for 100 ms) and control direction (the angle loop saturated while the error does not shrink, for 50 outer ticks). A
-death of the motor command loop surfaces in the same way. Garbage collection is time-gated.
+packet without a new gyroscope sample is skipped as well. Three fuses abort the run by raising `FuseTripped`
+(`core/fuses.py`), with their limits in `vehicle.json`'s `fuses` section:
+
+- IMU staleness: no gyroscope packet for `imu_stale_ms`, checked on every cycle;
+- game rotation vector staleness: no rotation vector report for `grv_stale_ms`, checked on outer ticks, so the angle
+  loop never keeps acting on a frozen quaternion while the gyroscope lives on;
+- control direction, one fuse each for roll and pitch: the angle loop saturated while its error does not shrink, for
+  `control_direction_trip_ticks` outer ticks. On a rig that holds an axis away from its setpoint, that axis's fuse
+  trips.
+
+A death of the motor command loop surfaces in the same way. Garbage collection is time-gated.
 
 ### Motors and the two cores
 
@@ -116,7 +140,8 @@ These hold for every change; they are the flight-code rules (`.claude/rules/flig
    arming, and again by the consumer before it reaches the Pico.
 3. The control loop has a budget: no reply decoding, `print()`, string formatting or per-cycle allocation inside it.
 4. Every algorithm parameter comes from configuration; validation of configuration keys is all or none.
-5. Signs come from configuration, never from hardcoded negations. All angles are in one convention (section 5).
+5. Signs come from configuration (the IMU's mounting and the mix table), never from hardcoded negations. All angles and
+   rates are in the body's axes (section 5).
 6. `src/core/` stays hardware-free.
 7. The vehicle reads no encoder and no bench configuration.
 8. The Pico reports facts and never judges a run.
@@ -125,14 +150,18 @@ These hold for every change; they are the flight-code rules (`.claude/rules/flig
 
 The vehicle owns two configuration schemas and their validators. A consumer writes instances; it does not define keys.
 
-- **`vehicle.json`** (the vehicle itself): `loops` (angle and rate: frequency, IMU report, PID gains, iterm limit, output
-  limit), `motor` (base, minimum and maximum throttle), `feedforward` (actuator lag), `signs` (gyro, feedforward, error
-  and mixer signs), `sensor_orientation` (IMU inversion, covering roll and gyro, which share one physical axis),
+- **`vehicle.json`** (the vehicle itself): `loops` (angle: frequency, IMU report, and PID gains, iterm limit and output
+  limit for `roll` and `pitch`; rate: the same for `roll`, `pitch` and `yaw`; the rate frequency a whole multiple of
+  the angle frequency), `motor` (base, minimum and maximum throttle),
+  `startup` (`settle_ms`, `ramp_step`, `ramp_step_ms`, `dwell_ms`: integers, the ramp's step and pause positive, the
+  waits zero or more), `fuses` (`imu_stale_ms`, `grv_stale_ms`, `control_direction_trip_ticks`: positive integers),
+  `feedforward` (actuator lag), `sensor_orientation.body_from_imu` (the IMU's mounting), `mixer.motors` (per motor in
+  motor order: `roll`, `pitch`, `yaw` factors of +1 or -1; `position` and `spin` as notes for the reader, not read),
   `telemetry` (sink, sample decimation, preallocated log bytes).
 - **`telemetry.sink`** is required: `sd` records on the SD card, `none` records nothing and leaves the card's pins alone.
   There is no default and no fallback: with `sd`, a card that does not mount aborts the run.
-- **`flight_plan.json`** (the command the vehicle accepts): `setpoint` (roll, pitch and yaw; only roll is used today),
-  and `duration_s` (null means no limit). The file has no profile field yet (see Open questions).
+- **`flight_plan.json`** (the command the vehicle accepts): `setpoint` (roll, pitch and yaw in degrees;
+  `yaw_deg` is not used, yaw is held by rate), and `duration_s` (null means no limit).
 
 Rules:
 
@@ -143,29 +172,29 @@ Rules:
   fixture reads only those, so nothing outside this folder is on the test path.
 - At the start of a run the vehicle copies its own two files, byte for byte, into the run folder on the SD card. It
   never re-serialises them and never copies a file it does not own.
-- Angle convention: every angle in configuration and telemetry has one sign convention, set by the frame; for the lever,
-  positive means the first motor's end is lower. The convention is part of the profile's documentation, not of the code.
-- Validation: the pure checking functions of the control module (motor range, driver range, telemetry sink) are the schema's executable
-  part. A change to a schema is a change to them in the same commit.
+- Angle convention: every angle and rate in configuration and telemetry is in the body's axes (section 3), except the
+  raw quaternion in telemetry, which is in the IMU's axes.
+- Validation: the pure checking functions in `core/` (motor range, driver range, loop ratio and telemetry sink in
+  `control.py`, `read_startup` in `startup.py`, `read_fuses` in `fuses.py`) are the schema's executable part. A change
+  to a schema is a change to them in the same commit.
 
 ## 6. Public surface
 
-What a consumer may rely on. Each item has the rule for changing it.
+What a consumer may rely on, and what changes with each item. The vehicle is pre-alpha: any item may change, with no
+version number, changelog or compatibility path; a change only keeps its paired pieces in step.
 
-| Item | Contract | Rule for change |
+| Item | Contract | Changes together with |
 |------|----------|-----------------|
-| Telemetry record | Little-endian binary: one unsigned 32-bit tick (ms), nineteen 32-bit floats, six unsigned 16-bit, four unsigned 32-bit. 108 bytes. Order: tick; quaternion r, i, j, k; GRV accuracy; GRV lag; gyro x; gyro accuracy; gyro lag; angle error; angle P, I, D; rate setpoint; rate error; rate P, I, D; PID output; throttles M1-M4; cycle time; maximum cycle time since the last record; four raw DShot captures. | Defined once, in `src/core/record_format.py`, which the recorder and the decoder both import. A change to the layout changes that module, the recorder's packing call and the round-trip test in the same commit, and raises the format version. |
-| PC decoder | A consumer puts this folder on its path and imports `pc`. `decode_records` turns the bytes of `log.bin` into one tuple per whole record, in `FIELD_NAMES` order; a trailing partial record is ignored. `pc` also gives `FIELD_NAMES`, `RECORD_FMT` and `RECORD_SIZE`. Current state: the DShot captures are returned raw and the consumer converts them to eRPM, because that needs the DShot driver's reply decoder, which is not inside this folder yet (section 7). | Ships with the vehicle, versioned with the format. |
-| Sign helpers | `ControlCore.imu_roll` and `ControlCore.gyro_rate`, exposed to the PC through `pc/`, so a consumer judges raw IMU values exactly as the controller sees them. | Signature and meaning stay; a change is a breaking version. |
-| Configuration validators | The motor-range, driver-range and telemetry-sink checks (with the sink names `SINK_SD`, `SINK_NONE`), exposed through `pc/`. | Same version as the schemas. |
-| Start line | GPIO 15 output: high from just before arming until the motors are stopped. The run records `line_high_ticks_ms`, the millisecond tick at which the line was raised. | The pin and the "high until stopped" meaning are fixed; a change is a breaking version. |
-| Outcome | One console line `Outcome: completed` or `Outcome: aborted: <reason>`, followed by `key: value` fact lines, inside a summary block. A clean run exits normally; an abort exits non-zero. | New fact keys may be added; existing lines keep their meaning. |
-| `meta.txt` | Only with `telemetry.sink` `sd`. In the run folder: `outcome=...` then one `key=value` line per fact (`line_high_ticks_ms`, `arm_ms`, `schedule_behind_count`). | Same as Outcome. |
-| Run folder | Only with `telemetry.sink` `sd`: `<root>/<session name>/` on the SD card holding `vehicle.json`, `flight_plan.json`, `log.tmp` or `log.bin`, `meta.txt`, and `crash.log` after a failure. The session name is the consumer's, put on the Pico before the run. | New files may be added; these keep their names. |
-| Configuration schemas | Section 5. | A key added with a default is a minor change; a key removed, renamed or reinterpreted is a breaking one. |
+| Telemetry record | Little-endian binary: one unsigned 32-bit tick (ms), thirty-three 32-bit floats, four unsigned 16-bit, six unsigned 32-bit. 168 bytes. Fields, frames and units are listed in `src/core/record_format.py`: the raw quaternion (IMU axes), body rates, roll and pitch angle errors and angle-loop terms, rate setpoints, the three rate loops' terms and outputs, throttles M1-M4, cycle times (us), four raw DShot captures. | Defined once, in `src/core/record_format.py`, which the recorder and the decoder both import. A change to the layout changes that module, the recorder's packing call and the round-trip test in the same commit |
+| PC decoder | A consumer puts this folder on its path and imports `pc`. `decode_records` turns the bytes of `log.bin` into one tuple per whole record, in `FIELD_NAMES` order; a trailing partial record is ignored. `pc` also gives `FIELD_NAMES`, `RECORD_FMT` and `RECORD_SIZE`. Current state: the DShot captures are returned raw and the consumer converts them to eRPM, because that needs the DShot driver's reply decoder, which is not inside this folder yet (section 7). | The record format. |
+| IMU conversions | `ControlCore.attitude` and `ControlCore.body_rates`, exposed to the PC through `pc/`, so a consumer judges raw IMU values exactly as the controller sees them. | The consumer's preflight check. |
+| Configuration validators | The motor-range, driver-range, loop-ratio and telemetry-sink checks (with the sink names `SINK_SD`, `SINK_NONE`), `read_startup`, `read_fuses`, and `startup_duration_ms` (how long the start-up after arming takes), exposed through `pc/`. | The schemas (section 5). |
+| Start line | GPIO 15 output: high from just before arming until the motors are stopped. The run records `line_high_ticks_ms`, the millisecond tick at which the line was raised. | The consumer's encoder recording. |
+| Outcome | One console line `Outcome: completed` or `Outcome: aborted: <reason>`, followed by `key: value` fact lines, inside a summary block. A clean run exits normally; an abort exits non-zero. | The consumer's run report. |
+| `meta.txt` | Only with `telemetry.sink` `sd`. In the run folder: `outcome=...` then one `key=value` line per fact (`line_high_ticks_ms`, `arm_ms`, `schedule_behind_count`). | The consumer's puller. |
+| Run folder | Only with `telemetry.sink` `sd`: `<root>/<session name>/` on the SD card holding `vehicle.json`, `flight_plan.json`, `log.tmp` or `log.bin`, `meta.txt`, and `crash.log` after a failure. The session name is the consumer's, put on the Pico before the run. | The consumer's puller. |
+| Configuration schemas | Section 5. | Their validators, the test fixtures and the consumer's instances. |
 
-Versioning: the vehicle carries one version number. Breaking changes to any row raise the major number and are listed
-in a changelog the consumer reads before it updates the submodule.
 
 ## 7. Dependencies
 
@@ -213,20 +242,19 @@ The folder is to become its own repository, with the bench consuming it as a sub
 
 Not settled by the code as it stands:
 
-- **Profile selection.** `flight_plan.json` has no profile field yet, and nothing selects a mixer by profile: the control
-  core builds the lever mixer directly. The field's values and where the choice is made are open.
+- **Placeholders.** The root `vehicle.json` and `tests/fixtures/vehicle.json` hold the frame's IMU mounting as checked by
+  hand (axes and signs, not angles); the gyroscope's axes, which ESC channel drives which motor position, the
+  propellers' spin directions, the gains and the base throttle are placeholders, unchecked on hardware.
+- **Arming and the closed-loop start-up** (section 1, IDEA-011), which also wait on the choice of control link.
 - **Imports from the DShot test bench.** The flight program imports `core1_runner` and `start_line`, which live in the
   DShot test bench submodule, not in the DShot driver. Whether they move into the vehicle's `src/` or stay a
   dependency is open.
-- **Loop allocation.** Each cycle builds a list of four throttles for the motor group, which conflicts with the
-  no-per-cycle-allocation rule; whether the driver can take them without a list is unchecked.
-- **Hard-coded flight parameters.** The settle time, ramp step, ramp pause and dwell, the staleness limit and fuse trip
-  count are constants in the flight program, not configuration, against safety invariant 4. Whether they join
-  `vehicle.json` is open.
-- **Throttle ceiling.** The driver accepts 48-500; the lever configuration in use has a base of 600 and a maximum of 900
-  and is refused until it is retuned for the current power train. The ceiling's own status (a bench limit or an ESC
-  limit) is open (IDEA-012).
-- **Format version carriage.** Where the telemetry format's version number is recorded (in the record, in `meta.txt`, or
-  only in the decoder) is open.
+- **Loop allocation.** The flight loop hands the throttle tuple from `ControlCore.step()` to the motor group as it is,
+  without building a list. The loop still allocates: `step()` returns a new tuple, the driver's `set_all_throttles`
+  builds a checked list on every call, and MicroPython boxes every float result on the heap. Removing the first two
+  needs a change to the driver's API; the floats cannot be avoided in Python. Safety invariant 3 holds for what the
+  vehicle's own code can control.
+- **Throttle ceiling and hover.** The driver accepts 48-500; whether 500 is a bench limit or an ESC limit, and the
+  hover throttle, are open (IDEA-012).
 - **Session naming without a consumer.** The session name comes from a file the consumer uploads; on-board naming is
   part of IDEA-011.

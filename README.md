@@ -61,18 +61,19 @@ bench's `start_line.py` (GPIO 15) and `pipelines/flight-runner/scripts/record_en
 
 ## Architecture
 
-- **Control (`flight_controller/src/core/`, hardware-free, unit-tested on the PC).** `ControlCore` runs a cascaded PID:
-  - The outer angle loop runs on the BNO085 game rotation vector. A feedforward term predicts the current angle from the measured report lag plus a fixed actuator lag (DR-006).
-  - The inner rate loop runs on the calibrated gyroscope. Its rates come from `vehicle.loops.{angle|rate}.frequency_hz` (DR-008, DR-010).
-  - `LeverMixer` turns the output into differential thrust: M3 gets M1's command, M4 gets M2's.
-- **Flight (`flight_controller/src/flight.py`).** The inner loop runs on IMU data delivery: no new gyro sample, no cycle. Fuses abort a run on IMU staleness and on a control direction that diverges under saturation. The flight controller has no encoder: it reads only `vehicle.json` and `flight_plan.json` (DR-018).
+- **Control (`flight_controller/src/core/`, hardware-free, unit-tested on the PC).** The vehicle is the X-quad, as if it flew free; the bench is a rig that holds some of its axes still. `ControlCore` runs a cascaded PID in the body's axes:
+  - The IMU's mounting (`vehicle.sensor_orientation.body_from_imu`) remaps the BNO085's rotation vector and gyroscope into the body's axes.
+  - Roll and pitch angle loops run on the game rotation vector. A feedforward term predicts the current angle from the measured report lag plus a fixed actuator lag (DR-006).
+  - Roll, pitch and yaw rate loops run on the calibrated gyroscope; yaw has no angle loop. Loop rates come from `vehicle.loops.{angle|rate}.frequency_hz` (DR-008, DR-010).
+  - The X-quad mix table (`vehicle.mixer.motors`) turns the three outputs into four throttles.
+- **Flight (`flight_controller/src/flight.py`).** The inner loop runs on IMU data delivery: no new gyro sample, no cycle. Fuses abort a run on IMU staleness, on a stale game rotation vector, and on a roll or pitch control direction that diverges under saturation; their limits, and the motor start-up before the loop opens, are in `vehicle.json`. The flight controller has no encoder: it reads only `vehicle.json` and `flight_plan.json` (DR-018).
 - **Motors (`flight_controller/src/motors.py`, DShot driver in `dependencies/DShot`).**
   - Four bidirectional DShot600 motors use PIO state-machine pairs (0,1), (2,3) in PIO0 and (4,5), (6,7) in PIO1.
   - The driver's `update()` runs on Core 1 every 1045 µs.
   - Arming takes at least 2 s and completes only when every ESC replies.
   - Throttle is 0 or 48-500.
   - Every exit sends throttle 0 through the live loop before the signal ends (DR-017).
-- **Telemetry (`flight_controller/src/telemetry/`, DR-002, DR-016).** Binary records (`core/record_format.py`, 108 bytes) go to a pre-allocated file on the SD card; time-gated GC keeps the loop's timing even. Each record ends with every motor's latest raw DShot reply, decoded to eRPM on the PC.
+- **Telemetry (`flight_controller/src/telemetry/`, DR-002, DR-016).** Binary records (`core/record_format.py`, 168 bytes) go to a pre-allocated file on the SD card; time-gated GC keeps the loop's timing even. Each record ends with every motor's latest raw DShot reply, decoded to eRPM on the PC.
 - **Runs (`pipelines/flight-runner/`, DR-017).** The PC does the whole run, after the DShot test bench's model:
   - names the session and creates its folder and `session.json`;
   - runs the tests and validates the config;
@@ -110,7 +111,7 @@ A run's SD folder `/sd/flights/<session>/` is named by the PC (`session_name.txt
 The analysis lands in `analysis/`.
 
 The configuration is three files at the project root, each the source of truth for its own keys and each copied raw, never re-serialised:
-- `vehicle.json`: `loops`, `motor`, `feedforward`, `signs`, `sensor_orientation`, `telemetry` (the flight log). Uploaded to the Pico and copied into the SD run folder; read by the flight controller. `telemetry.sink` is `sd` or `none` (no card wired: the flight program records nothing, and `check_config.py` refuses a bench run);
+- `vehicle.json`: `loops` (per axis), `motor`, `startup`, `fuses`, `feedforward`, `sensor_orientation.body_from_imu`, `mixer`, `telemetry` (the flight log). Uploaded to the Pico and copied into the SD run folder; read by the flight controller. `telemetry.sink` is `sd` or `none` (no card wired: the flight program records nothing, and `check_config.py` refuses a bench run);
 - `flight_plan.json`: `duration_s`, `setpoint`. Uploaded and copied the same way; read by the flight controller;
 - `bench.json`: `start_angle_deg`, `encoder` (`axis_center`, `invert`, `sample_hz`), read by the PC and the wingman. Never uploaded to the flight Pico; the PC places it in the session folder at pull time.
 
@@ -247,6 +248,12 @@ and [IDEA-012](ideas/IDEA-012-three-axis-free-flight.md) (three axes, X-quad mix
 
 Add roll and/or yaw axes. Requires either mechanical modifications to the bench or moving to an actual drone frame.
 
+Flight controller done in code (2026-12-20), not flown: the vehicle is the X-quad only
+(`flight_controller/src/core/control.py`), with roll and pitch angle loops over roll, pitch and yaw rate loops, the
+IMU's mounting and the mix table from `vehicle.json`, and per-axis telemetry. It is tested against a three-axis
+simulation. The bench pipelines (preflight sweep, pull, analysis, config check) still expect the lever and have not
+followed (DR-019, amendment of 2026-12-20).
+
 **Depends on:** M3 (mixer), M4 (cascaded PID), mechanical rebuild.
 
 ## Known Issues / Backlog
@@ -295,10 +302,12 @@ See [DR-001, "Test Bench vs Real Drone" section](decision/DR-001-pid-lever-stabi
 │   │   ├── imu.py           # IMU bring-up (GRV + calibrated gyro)
 │   │   ├── imu_axes_check.py # Raw three-axis IMU readout for checking the mounting (/imu-axes)
 │   │   ├── core/            # Hardware-free control logic (unit-tested on the PC)
-│   │   │   ├── control.py   # ControlCore: cascaded PID, signs, feedforward, config checks
-│   │   │   ├── attitude.py  # Quaternion to roll, pitch, yaw
+│   │   │   ├── control.py   # ControlCore: three-axis cascaded PID, feedforward, config checks
+│   │   │   ├── attitude.py  # Quaternion to roll, pitch, yaw; the IMU's mounting
+│   │   │   ├── fuses.py     # Staleness and control-direction fuses
+│   │   │   ├── startup.py   # Motor start-up between arming and the control loop
 │   │   │   ├── pid.py       # PID controller with anti-windup and term introspection
-│   │   │   ├── mixer.py     # LeverMixer: differential thrust, M3 follows M1, M4 follows M2
+│   │   │   ├── mixer.py     # X-quad mixer and its mix table
 │   │   │   └── record_format.py # The telemetry record, shared with the PC decoder
 │   │   └── telemetry/
 │   │       ├── recorder.py  # TelemetryRecorder, SdSink, BlackholeSink (telemetry.sink "none")

@@ -125,3 +125,19 @@ these drivers, so they pass without them. Nothing under `flight_controller/` has
 
 Extraction still needs: the drivers moved in as the vehicle's submodules, the deploy list moved with them, and the
 bench's submodule entries for those drivers removed once the bench consumes the vehicle.
+
+## Amendment — 2026-12-20: no versioning in pre-alpha
+
+The project is pre-alpha. The version number and changelog of section 1 are dropped, and so is the version bump named
+under "Negative / Trade-offs": the public surface may change at any time, with no compatibility path. What stays is
+that each item changes together with its paired pieces in one commit (the record format with the recorder and the
+decoder's round-trip test, a schema with its validators). `SPEC.md` section 6 says what pairs with each item.
+
+## Amendment — 2026-12-20: the vehicle is the multi-axis drone
+
+Section 6 kept the single-axis lever as a supported vehicle profile. It is not: the vehicle is the three-axis X-quad,
+and it behaves as if it flew free. A test rig may free one, two or three degrees of freedom; that is the rig's
+constraint on the vehicle's motion, not a mode of the vehicle, and the vehicle does not know which axes the rig holds.
+There is no profile key and no lever controller; the lever's sign settings (`signs`, `imu_invert`) are replaced by the
+IMU's mounting and the X-quad mix table in `vehicle.json`. The rig makes a held axis sit at its setpoint, or accepts
+that its loop saturates.

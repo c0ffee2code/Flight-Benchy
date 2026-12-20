@@ -12,7 +12,17 @@ Findings G1–G12; suggested phases A–E in `review.md` "Suggested backlog orde
 
 ---
 
+## Addressed 2026-12-20 (branch feature/flight-software-hardening, not yet flown)
+
+- **G1 + F8:** the angle PID's dt is the sum of the measured cycle times since its previous run; the cycle time is
+  measured with `ticks_us`. Telemetry `DT_MS` stays whole ms. Gains are not translated: the retune for the new power
+  train starts from config values that now mean what they say.
+- **G5:** after an abort, the traceback print and `crash.log` write run after the motors are stopped.
+- **G6:** a game rotation vector staleness fuse (`vehicle.fuses.grv_stale_ms`), checked on outer ticks.
+
 ## Not yet addressed
+
+Of the list below, G1, F8, G5 and G6 are addressed above. G4 and G7 refer to code since removed (LED, coherence fuse).
 
 **Phase A — honest time and honest books:** G1 (+F8) measured outer dt, G9 record correction +
 re-baseline, G3 grv_lag smoothing.

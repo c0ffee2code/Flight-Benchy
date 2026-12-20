@@ -21,6 +21,14 @@ not angles. The gyro axes follow the same mapping by construction and have not b
 The lever configuration takes its roll from the IMU's x axis with one inversion flag, which on this frame is pitch. A
 quad needs a per-axis mapping.
 
+## Built so far
+
+The vehicle is the X-quad only (`flight_controller/src/core/control.py`, `SPEC.md`): attitude from the full quaternion
+through a configured mounting (`sensor_orientation.body_from_imu`), roll and pitch angle loops over three rate loops,
+yaw by rate only, an X-quad mix table in `vehicle.json`, three gyroscope axes in the flight loop, per-axis telemetry,
+and a control-direction fuse per angle axis. Tested on the PC only. Still open below: the signs and spin directions on
+hardware, the throttle range and hover, the closed-loop start-up, and the bench's mounts and pipelines.
+
 ## What a solution has to settle
 
 - **Attitude from the full quaternion.**
