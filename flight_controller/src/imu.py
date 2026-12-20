@@ -22,7 +22,7 @@ def enable_imu_reports(imu, grv_hz, gyro_hz):
     TODO: add an accuracy gate after this call -- poll imu.game_quaternion until
     accuracy >= 2 before proceeding to arming. ME converges within a few
     seconds when DCD is fresh and the sensor is held still, but there is currently
-    no explicit wait. The 5s motor settle in settle_motors() provides incidental time
+    no explicit wait. The motor settle in start_up_motors() provides incidental time
     but does not check accuracy.
     """
     imu.game_quaternion.enable(hertz=grv_hz)

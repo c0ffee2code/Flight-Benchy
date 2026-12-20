@@ -209,68 +209,50 @@ class TelemetryRecorder:
         self._sample_every = sample_every
         self._sink = sink
         self._counter = 0
-        self._max_dt_ms = 0
+        self._max_dt_us = 0
         self._pack_buf = bytearray(RECORD_SIZE)
 
     def begin_session(self):
         """Reset counters. Call when entering STABILIZING state."""
         self._counter = 0
-        self._max_dt_ms = 0
+        self._max_dt_us = 0
 
-    def record(self, t_ms, dt_ms,
-               iqr, iqi, iqj, iqk, grv_acc, grv_lag_ms,
-               gyro_x, gyro_acc, gyro_lag_ms,
-               ang_err, ang_p, ang_i, ang_d, rate_sp,
-               rate_err, rate_p, rate_i, rate_d, pid_out, m1, m2, m3, m4,
-               capture):
+    def record(self, t_ms, dt_us, iqr, iqi, iqj, iqk, grv_acc, grv_lag_ms, gyro_acc, gyro_lag_ms,
+               core, m1, m2, m3, m4, capture):
         """Pack and emit a binary record every sample_every-th call. Others are silently dropped.
 
+        core: the ControlCore after its step(); the record reads its last_* state and PID terms.
         capture: motor index -> latest raw DShot capture or None (MotorGroup.raw_telemetry).
         Called only for a record that is written, so dropped calls cost nothing for it.
         """
-        if dt_ms > self._max_dt_ms:
-            self._max_dt_ms = dt_ms
+        if dt_us > self._max_dt_us:
+            self._max_dt_us = dt_us
         self._counter += 1
         if self._counter < self._sample_every:
             return
         self._counter = 0
-        max_dt = self._max_dt_ms
-        self._max_dt_ms = 0
+        max_dt = self._max_dt_us
+        self._max_dt_us = 0
 
-        struct.pack_into(RECORD_FMT,
-                         self._pack_buf,
-                         0,
+        ra, pa = core.roll_angle_pid, core.pitch_angle_pid
+        rr, pr, yr = core.roll_rate_pid, core.pitch_rate_pid, core.yaw_rate_pid
+        struct.pack_into(RECORD_FMT, self._pack_buf, 0,
                          t_ms,
-                         iqr,
-                         iqi,
-                         iqj,
-                         iqk,
-                         grv_acc,
-                         grv_lag_ms,
-                         gyro_x,
-                         gyro_acc,
-                         gyro_lag_ms,
-                         ang_err,
-                         ang_p,
-                         ang_i,
-                         ang_d,
-                         rate_sp,
-                         rate_err,
-                         rate_p,
-                         rate_i,
-                         rate_d,
-                         pid_out,
-                         m1,
-                         m2,
-                         m3,
-                         m4,
-                         dt_ms,
-                         max_dt,
-                         capture(0) or 0,
-                         capture(1) or 0,
-                         capture(2) or 0,
-                         capture(3) or 0
-                         )
+                         iqr, iqi, iqj, iqk,
+                         grv_acc, grv_lag_ms,
+                         core.last_roll_rate, core.last_pitch_rate, core.last_yaw_rate,
+                         gyro_acc, gyro_lag_ms,
+                         core.last_roll_error, core.last_pitch_error,
+                         ra.last_p, ra.last_i, ra.last_d,
+                         pa.last_p, pa.last_i, pa.last_d,
+                         core.last_roll_rate_setpoint, core.last_pitch_rate_setpoint,
+                         rr.last_p, rr.last_i, rr.last_d,
+                         pr.last_p, pr.last_i, pr.last_d,
+                         yr.last_p, yr.last_i, yr.last_d,
+                         core.last_roll_output, core.last_pitch_output, core.last_yaw_output,
+                         m1, m2, m3, m4,
+                         dt_us, max_dt,
+                         capture(0) or 0, capture(1) or 0, capture(2) or 0, capture(3) or 0)
         self._sink.write_bytes(self._pack_buf)
 
     def write_crash_log(self, exc):

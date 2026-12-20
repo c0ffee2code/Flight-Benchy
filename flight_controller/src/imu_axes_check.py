@@ -4,7 +4,7 @@ Never arms the motors, never touches the SD card. Run it from your own terminal,
 (the files must be deployed first):
   python pipelines/flight-runner/scripts/pico_run.py flight_controller/src/imu_axes_check.py
 
-Angles come from the game rotation vector, raw: no configuration sign and no lever formula applied. Each move is
+Angles come from the game rotation vector, raw: no mounting from the configuration applied. Each move is
 measured against the level reading taken just before it, so yaw drift does not accumulate between moves.
 """
 import math

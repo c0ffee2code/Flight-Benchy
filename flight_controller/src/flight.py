@@ -7,6 +7,8 @@ import sys
 from bno08x import BNO08X, SensorResetError
 from motor_group import MotorGroup
 from core.control import ControlCore, assert_dshot_range, check_telemetry_sink, SINK_SD
+from core.fuses import FuseReportStaleness, FuseControlDirection, read_fuses
+from core.startup import read_startup, ramp_throttles
 from recorder import TelemetryRecorder, SdSink, BlackholeSink
 from imu import bring_up_imu
 import motors
@@ -29,11 +31,10 @@ PIN_SD_MOSI    = const(19)
 # Constants
 # =====================================================
 MS_PER_S          = const(1000)  # milliseconds per second — used for ms<->s conversions throughout
+US_PER_S          = const(1_000_000)
 
 GC_INTERVAL_MS     = const(800)   # minimum gap between gc.collect() calls in the control loop
 IMU_POLL_US        = const(500)   # yield when update_sensors() returns 0 (no new IMU data)
-IMU_STALE_MS       = const(100)   # ms without any IMU packet before aborting
-CTRL_DIR_TRIP_TICKS   = const(50)   # outer ticks saturated+diverging before abort (~0.5s at 100Hz)
 
 VEHICLE_FILE      = "vehicle.json"      # uploaded by the PC with each deploy
 FLIGHT_PLAN_FILE  = "flight_plan.json"  # uploaded by the PC with each deploy
@@ -51,14 +52,8 @@ def load_json(path):
 # =====================================================
 # Time conversion helpers
 # =====================================================
-def ms_to_s(ms):
-    return ms / MS_PER_S
-
 def s_to_ms(s):
     return int(s * MS_PER_S)
-
-def hz_to_period_ms(hz):
-    return MS_PER_S // hz
 
 # =====================================================
 # State helpers
@@ -69,33 +64,18 @@ def make_imu(vehicle):
     loops = vehicle["loops"]
     return bring_up_imu(loops["angle"]["frequency_hz"], loops["rate"]["frequency_hz"])
 
-def settle_motors(group, runner, throttle_min):
-    """Idle all motors at throttle_min, then wait.
-
-    The settle delay absorbs the 0.25-0.5s ESC start-time stagger so all motors
-    reach steady idle before the ramp begins.
-    """
-    settle_ms = 5000
-    group.set_all_throttles([throttle_min] * group.motor_count)
+def start_up_motors(group, runner, vehicle):
+    """Settle all motors at throttle_min, ramp them to the base throttle, dwell (core/startup.py, vehicle.json startup)."""
+    settle_ms, ramp_step, ramp_step_ms, dwell_ms = read_startup(vehicle)
+    motor_cfg = vehicle["motor"]
+    group.set_all_throttles([motor_cfg["throttle_min"]] * group.motor_count)
     motors.wait_ms(runner, settle_ms)
-
-def prespin_motors(group, runner, throttle_min, base):
-    """Ramp all motors from throttle_min to base in steps, then dwell.
-
-    10-unit increments every 100 ms limit inrush current so the supply stays live
-    through the ramp. 1 s dwell lets motors reach steady RPM before the control
-    loop opens and applies differential thrust.
-    """
-    if base <= throttle_min:
-        return
-    step_ms       = 100   # delay between throttle increments
-    dwell_ms      = 1000  # wait after reaching base before control loop opens
-    throttle_step = 10    # throttle units added per ramp step
-    for t in range(throttle_min, base + throttle_step, throttle_step):
-        v = min(t, base)
-        group.set_all_throttles([v] * group.motor_count)
-        motors.wait_ms(runner, step_ms)
-    motors.wait_ms(runner, dwell_ms)
+    ramp = ramp_throttles(motor_cfg["throttle_min"], motor_cfg["base_throttle"], ramp_step)
+    for throttle in ramp:
+        group.set_all_throttles([throttle] * group.motor_count)
+        motors.wait_ms(runner, ramp_step_ms)
+    if ramp:
+        motors.wait_ms(runner, dwell_ms)  # the dwell belongs to the ramp: no ramp, no dwell
 
 def read_session_name():
     """The session name the PC chose. Raises OSError when there is none: every recorded session is named by the PC."""
@@ -132,105 +112,63 @@ def init_session(vehicle, sink, session_name):
     telemetry.begin_session()
     return telemetry
 
-class FuseImuStaleness:
-    """Raises RuntimeError if no new gyro data arrives within stale_ms milliseconds."""
-
-    def __init__(self, stale_ms):
-        self.stale_ms = stale_ms
-        self.last_host_ts = utime.ticks_ms()
-
-    def update(self, host_ts_ms):
-        self.last_host_ts = host_ts_ms
-
-    def check(self):
-        if utime.ticks_diff(utime.ticks_ms(), self.last_host_ts) > self.stale_ms:
-            raise RuntimeError("FuseImuStaleness: no packet for >{}ms".format(self.stale_ms))
-
-
-class FuseControlDirection:
-    """Raises RuntimeError if error diverges while angle PID output is saturated.
-
-    Saturated output that fails to shrink the error means the control direction is wrong:
-    inverted sign, disconnected motor, or severely detuned gains.
-    """
-
-    def __init__(self, output_limit, trip_ticks):
-        self.output_limit = output_limit
-        self.trip_ticks   = trip_ticks
-        self.counter      = 0
-        self.prev_err     = 0.0
-
-    def update(self, rate_setpoint, ang_err_abs):
-        if self.output_limit and abs(rate_setpoint) >= self.output_limit:
-            if ang_err_abs >= self.prev_err:
-                self.counter += 1
-            else:
-                self.counter = 0
-            if self.counter >= self.trip_ticks:
-                raise RuntimeError("FuseControlDirection: error diverging under saturated output")
-        else:
-            self.counter = 0
-        self.prev_err = ang_err_abs
-
-
-def stabilize(core, group, runner, telemetry, imu, duration_ms=None):
+def stabilize(core, group, runner, telemetry, imu, fuse_settings, duration_ms=None):
     """Run cascaded PID control loop until duration_ms elapses.
 
     Inner (rate) loop runs on sensor data delivery: each iteration calls update_sensors()
     first; if no new report is available the cycle is skipped (500us yield, continue).
     Outer (angle) loop runs every outer_ticks confirmed inner cycles at angle_loop_hz.
     duration_ms=None means run indefinitely — cut power to stop.
+    fuse_settings is read_fuses(vehicle). The gyro's staleness is checked on every cycle, the game rotation
+    vector's on outer ticks: the angle loop must not keep acting on a frozen quaternion while the gyro lives on.
     """
     imu.update_sensors()  # flush initial packets
     run_start_ms  = utime.ticks_ms()
-    prev_ms       = run_start_ms
+    prev_us       = utime.ticks_us()  # the cycle's dt in microseconds: whole ms would quantise a ~4 ms cycle to 3 or 4
     last_gc_ms    = run_start_ms
     last_gyro_ts  = 0.0  # sentinel; first real gyro packet (sensor_ts_ms > 0) always looks new
 
     capture    = group.raw_telemetry  # latest raw capture per motor; decoded on the PC, not here
-    imu_stale  = FuseImuStaleness(IMU_STALE_MS)
-    ctrl_dir   = FuseControlDirection(core.angle_pid.output_limit, CTRL_DIR_TRIP_TICKS)
+    imu_stale_ms, grv_stale_ms, ctrl_dir_trip_ticks = fuse_settings
+    imu_stale  = FuseReportStaleness("IMU", imu_stale_ms, run_start_ms, utime.ticks_diff)
+    grv_stale  = FuseReportStaleness("game rotation vector", grv_stale_ms, run_start_ms, utime.ticks_diff)
+    roll_dir   = FuseControlDirection("roll", core.roll_angle_pid.output_limit, ctrl_dir_trip_ticks)
+    pitch_dir  = FuseControlDirection("pitch", core.pitch_angle_pid.output_limit, ctrl_dir_trip_ticks)
 
     while True:
         if duration_ms is not None and utime.ticks_diff(utime.ticks_ms(), run_start_ms) >= duration_ms:
             break
 
         if imu.update_sensors() == 0:
-            imu_stale.check()
+            imu_stale.check(utime.ticks_ms())
             utime.sleep_us(IMU_POLL_US)
             continue
 
         g = imu.gyro.get()
         if g.sensor_ts_ms == last_gyro_ts:
-            imu_stale.check()  # packet arrived but no new gyro — still enforce staleness
+            imu_stale.check(utime.ticks_ms())  # packet arrived but no new gyro — still enforce staleness
             continue
 
+        now_us = utime.ticks_us()
         now_ms = utime.ticks_ms()
         imu_stale.update(g.host_ts_ms)
         last_gyro_ts = g.sensor_ts_ms
-        dt_ms  = utime.ticks_diff(now_ms, prev_ms)
-        prev_ms = now_ms
+        dt_us  = utime.ticks_diff(now_us, prev_us)
+        prev_us = now_us
 
-        gx = g.data[0]
+        gx, gy, gz = g.data
         grv = imu.game_quaternion.get()
+        grv_stale.update(grv.host_ts_ms)
         iqr, iqi, iqj, iqk = grv.data
         grv_lag_ms  = imu.bno_start_diff(grv.host_ts_ms) - grv.sensor_ts_ms
         gyro_lag_ms = imu.bno_start_diff(g.host_ts_ms)   - g.sensor_ts_ms
 
-        m1, m2, m3, m4 = core.step(iqr, iqi, iqj, iqk, gx, ms_to_s(dt_ms), grv_lag_ms)
-        group.set_all_throttles([m1, m2, m3, m4])
+        throttles = core.step(iqr, iqi, iqj, iqk, gx, gy, gz, dt_us / US_PER_S, grv_lag_ms)
+        group.set_all_throttles(throttles)  # the tuple as step() returned it: no list built per cycle
+        m1, m2, m3, m4 = throttles
 
-        telemetry.record(
-            now_ms, dt_ms,
-            iqr, iqi, iqj, iqk, grv.accuracy, grv_lag_ms,
-            core.last_gyro_x, g.accuracy, gyro_lag_ms,
-            core.last_ang_err,
-            core.angle_pid.last_p, core.angle_pid.last_i, core.angle_pid.last_d,
-            core.last_rate_setpoint,
-            core.last_rate_error, core.rate_pid.last_p, core.rate_pid.last_i, core.rate_pid.last_d,
-            core.last_output, m1, m2, m3, m4,
-            capture,
-        )
+        telemetry.record(now_ms, dt_us, iqr, iqi, iqj, iqk, grv.accuracy, grv_lag_ms, g.accuracy, gyro_lag_ms,
+                         core, m1, m2, m3, m4, capture)
 
         if core.last_is_outer:
             if utime.ticks_diff(now_ms, last_gc_ms) >= GC_INTERVAL_MS:
@@ -238,7 +176,9 @@ def stabilize(core, group, runner, telemetry, imu, duration_ms=None):
                 last_gc_ms = now_ms
 
             motors.check_runner(runner)
-            ctrl_dir.update(core.last_rate_setpoint, abs(core.last_ang_err))
+            grv_stale.check(now_ms)
+            roll_dir.update(core.last_roll_rate_setpoint, abs(core.last_roll_error))
+            pitch_dir.update(core.last_pitch_rate_setpoint, abs(core.last_pitch_error))
 
 # =====================================================
 # Entry point
@@ -272,6 +212,7 @@ def run():
     group     = None
     runner    = None
     line      = None
+    failure   = None
     facts     = {}
     try:
         vehicle = load_json(VEHICLE_FILE)
@@ -279,6 +220,8 @@ def run():
         check_throttle_range(vehicle)
         record_to_sd = check_telemetry_sink(vehicle) == SINK_SD
         core = ControlCore(vehicle, flight_plan)
+        read_startup(vehicle)  # refuse a bad startup or fuses section before anything is armed
+        fuse_settings = read_fuses(vehicle)
         session_name = read_session_name() if record_to_sd else None
 
         line = start_line.make()
@@ -298,9 +241,7 @@ def run():
         facts["arm_ms"] = arm_ms
         print("Armed after {}ms.".format(arm_ms))
 
-        motor_cfg = vehicle["motor"]
-        settle_motors(group, runner, motor_cfg["throttle_min"])
-        prespin_motors(group, runner, motor_cfg["throttle_min"], motor_cfg["base_throttle"])
+        start_up_motors(group, runner, vehicle)
         duration_s = flight_plan["duration_s"]
 
         stabilize(core,
@@ -308,13 +249,13 @@ def run():
                   runner,
                   telemetry,
                   imu,
+                  fuse_settings,
                   duration_ms=s_to_ms(duration_s) if duration_s is not None else None)
 
     except BaseException as e:  # KeyboardInterrupt (mpremote Ctrl-C) included: the motors must still stop
+        # Nothing slow here: the console and the SD card wait until the motors are stopped in finally
         outcome = OUTCOME_ABORTED + abort_reason(e)
-        sys.print_exception(e)
-        if telemetry is not None:
-            telemetry.write_crash_log(e)
+        failure = e
 
     finally:
         # Each cleanup step is guarded on its own: one that fails must not skip the
@@ -332,6 +273,13 @@ def run():
                 line.value(0)
             except Exception as e:
                 outcome = add_failure(outcome, "start line reset failed: " + abort_reason(e))
+        if failure is not None:
+            try:
+                sys.print_exception(failure)
+                if telemetry is not None:
+                    telemetry.write_crash_log(failure)  # swallows its own errors: the card may be what failed
+            except Exception as e:
+                outcome = add_failure(outcome, "reporting the abort failed: " + abort_reason(e))
         if sink is not None and sink.path is not None:
             try:
                 sink.write_meta(outcome, facts)

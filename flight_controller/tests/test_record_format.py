@@ -7,14 +7,15 @@ from pc import decode_records
 
 def record(seed):
     """One record's values, distinct per field and exact in a 32-bit float."""
-    floats = [seed + i / 4 - 5 for i in range(19)]
-    shorts = [seed + 200 + i for i in range(6)]
+    floats = [seed + i / 4 - 5 for i in range(33)]
+    throttles = [seed + 200 + i for i in range(4)]
+    cycle_times_us = [seed + 4000, seed + 70_000]  # a GC pause outruns 16 bits of microseconds
     captures = [0, (seed + 1) << 21 | 0x1ABCD, 0xFFFFFFFF, seed]
-    return tuple([seed * 1000] + floats + shorts + captures)
+    return tuple([seed * 1000] + floats + throttles + cycle_times_us + captures)
 
 
 def test_record_size_and_one_name_per_field():
-    assert RECORD_SIZE == struct.calcsize(RECORD_FMT) == 108
+    assert RECORD_SIZE == struct.calcsize(RECORD_FMT) == 168
     assert len(FIELD_NAMES) == len(struct.unpack(RECORD_FMT, bytes(RECORD_SIZE)))
     assert len(set(FIELD_NAMES)) == len(FIELD_NAMES)
 

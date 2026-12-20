@@ -24,3 +24,4 @@ def cfg():
     """The vehicle's configuration files, keyed by file name without extension."""
     return {name: json.loads((FIXTURES / (name + ".json")).read_text(encoding="utf-8"))
             for name in ("vehicle", "flight_plan")}
+

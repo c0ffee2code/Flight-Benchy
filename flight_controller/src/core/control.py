@@ -1,7 +1,23 @@
-from math import degrees, atan2
+"""Hardware-free cascaded control of the X-quad, and the configuration checks the vehicle and its consumers share.
 
+The vehicle is the drone flying free: three axes, upward thrust, an X frame. A test rig may hold some axes still; the
+controller does not know which.
+
+Conventions, all in the body's axes (x forward, y right, z down): roll is positive with the right side down, pitch
+positive with the nose up, yaw positive with the nose turning right (clockwise seen from above). Rates are positive in
+the same senses. Every error is setpoint minus measurement, and a positive loop output asks for a positive turn about
+its axis; which motors give that turn is the mix table's business (core/mixer.py). The IMU's mounting is the only
+other sign in the chain (core/attitude.py, read_body_from_imu). There are no further sign settings.
+
+Roll and pitch: an angle loop over a rate loop each. Yaw is held by its rate loop only, at zero rate: the game
+rotation vector has no magnetometer, so its yaw drifts and is no angle to hold. flight_plan.setpoint.yaw_deg is not
+used.
+"""
+from math import degrees
+
+from core.attitude import quaternion_to_euler_deg, read_body_from_imu, to_body
+from core.mixer import QuadXMixer, read_quad_mix
 from core.pid import PID
-from core.mixer import LeverMixer
 
 SINK_SD   = "sd"    # telemetry is recorded on the SD card
 SINK_NONE = "none"  # no card: telemetry is not recorded
@@ -23,7 +39,8 @@ def check_telemetry_sink(vehicle):
 def assert_motor_range(base, output_limit, throttle_min, throttle_max):
     """Raise ValueError if base +/- output_limit falls outside [throttle_min, throttle_max].
 
-    Called at ControlCore init time so config errors surface before any motor movement.
+    Called at ControlCore init time so config errors surface before any motor movement. output_limit is the most
+    any one motor can be moved off the base: for the X-quad, the sum of the three rate loops' output limits.
     """
     if base + output_limit > throttle_max:
         raise ValueError(
@@ -33,6 +50,21 @@ def assert_motor_range(base, output_limit, throttle_min, throttle_max):
         raise ValueError(
             "Config: base_throttle({}) - output_limit({}) < throttle_min({})".format(
                 base, output_limit, throttle_min))
+
+
+def assert_loop_ratio(rate_hz, angle_hz):
+    """Raise ValueError unless the rate loop's frequency is a whole multiple of the angle loop's.
+
+    The angle loop runs once every rate_hz // angle_hz rate cycles; a remainder would make the angle loop run at a
+    frequency the configuration does not state.
+    """
+    if angle_hz <= 0 or rate_hz <= 0:
+        raise ValueError(
+            "Config: loop frequencies must be positive: rate({}) angle({})".format(rate_hz, angle_hz))
+    if rate_hz % angle_hz != 0:
+        raise ValueError(
+            "Config: rate frequency_hz({}) is not a whole multiple of angle frequency_hz({})".format(
+                rate_hz, angle_hz))
 
 
 def assert_dshot_range(throttle_min, throttle_max, floor, ceiling):
@@ -53,127 +85,135 @@ def assert_dshot_range(throttle_min, throttle_max, floor, ceiling):
             "Config: throttle_min({}) > throttle_max({})".format(throttle_min, throttle_max))
 
 
-class ControlCore:
-    """Hardware-free cascaded PID control logic for the lever bench.
+MS_PER_S = 1000.0
+YAW_RATE_SETPOINT = 0.0
 
-    Owns all sign conversions, loop scheduling, and motor mixing.
-    Call step() once per inner-loop cycle with raw IMU inputs.
-    Post-step state is readable via last_* attributes and the pid/mixer objects.
+
+def make_pid(cfg):
+    return PID(kp=cfg["kp"], ki=cfg["ki"], kd=cfg["kd"], iterm_limit=cfg["iterm_limit"],
+               output_limit=cfg["output_limit"])
+
+
+def pick(axis, x, y, z):
+    """x, y or z for axis 0, 1 or 2: the mounting's remap, without building a tuple in the control loop."""
+    if axis == 0:
+        return x
+    if axis == 1:
+        return y
+    return z
+
+
+class ControlCore:
+    """Cascaded PID for the X-quad. Call step() once per inner-loop cycle with raw IMU inputs.
+
+    Post-step state is readable via the last_* attributes and the PID objects.
     """
 
     def __init__(self, vehicle, flight_plan):
-        """
-        vehicle : dict
-            Contents of vehicle.json.
-        flight_plan : dict
-            Contents of flight_plan.json.
-        """
-        rate_hz   = vehicle["loops"]["rate"]["frequency_hz"]
-        angle_hz  = vehicle["loops"]["angle"]["frequency_hz"]
-        apid_cfg  = vehicle["loops"]["angle"]["pid"]
-        rpid_cfg  = vehicle["loops"]["rate"]["pid"]
+        loops     = vehicle["loops"]
+        rate_hz   = loops["rate"]["frequency_hz"]
+        angle_hz  = loops["angle"]["frequency_hz"]
         motor_cfg = vehicle["motor"]
-        ff_cfg    = vehicle["feedforward"]
-        orient    = vehicle["sensor_orientation"]
-        signs     = vehicle["signs"]
+        setpoint  = flight_plan["setpoint"]
 
-        self._outer_ticks    = rate_hz // angle_hz
-        self.outer_period_s  = self._outer_ticks / rate_hz  # float division
-        self._actuator_lag_s = ff_cfg["actuator_lag_ms"] / 1000.0
-        self._setpoint       = flight_plan["setpoint"]["roll_deg"]
-        self._imu_sign      = -1 if orient["imu_invert"] else 1
+        assert_loop_ratio(rate_hz, angle_hz)
+        self.outer_ticks = rate_hz // angle_hz
+        self.actuator_lag_s = vehicle["feedforward"]["actuator_lag_ms"] / MS_PER_S
+        self.mounting = read_body_from_imu(vehicle)
+        (self.x_axis, self.x_sign), (self.y_axis, self.y_sign), (self.z_axis, self.z_sign) = self.mounting
+        self.roll_setpoint = setpoint["roll_deg"]
+        self.pitch_setpoint = setpoint["pitch_deg"]
 
-        self._gyro_sign  = int(signs["gyro_sign"])
-        self._ff_sign    = int(signs["ff_sign"])
-        self._err_sign   = int(signs["err_sign"])
-        self._mixer_sign = int(signs["mixer_sign"])
+        self.roll_angle_pid  = make_pid(loops["angle"]["pid"]["roll"])
+        self.pitch_angle_pid = make_pid(loops["angle"]["pid"]["pitch"])
+        self.roll_rate_pid   = make_pid(loops["rate"]["pid"]["roll"])
+        self.pitch_rate_pid  = make_pid(loops["rate"]["pid"]["pitch"])
+        self.yaw_rate_pid    = make_pid(loops["rate"]["pid"]["yaw"])
 
-        rate_output_limit = rpid_cfg.get("output_limit")
-        if rate_output_limit is not None:
-            assert_motor_range(
-                motor_cfg["base_throttle"], rate_output_limit,
-                motor_cfg["throttle_min"], motor_cfg["throttle_max"],
-            )
+        # Every motor takes +-1 of each axis's output: the worst case is all three at their limits at once
+        limits = [pid.output_limit for pid in (self.roll_rate_pid, self.pitch_rate_pid, self.yaw_rate_pid)]
+        if any(limit is None for limit in limits):
+            raise ValueError("Config: every rate loop needs an output_limit")
+        assert_motor_range(motor_cfg["base_throttle"], sum(limits),
+                           motor_cfg["throttle_min"], motor_cfg["throttle_max"])
 
-        self.angle_pid = PID(
-            kp=apid_cfg["kp"],
-            ki=apid_cfg["ki"],
-            kd=apid_cfg["kd"],
-            iterm_limit=apid_cfg["iterm_limit"],
-            output_limit=apid_cfg["output_limit"],
-        )
-        self.rate_pid = PID(
-            kp=rpid_cfg["kp"],
-            ki=rpid_cfg["ki"],
-            kd=rpid_cfg["kd"],
-            iterm_limit=rpid_cfg["iterm_limit"],
-            output_limit=rpid_cfg["output_limit"],
-        )
-        self.mixer = LeverMixer(
-            throttle_base=motor_cfg["base_throttle"],
-            throttle_min=motor_cfg["throttle_min"],
-            throttle_max=motor_cfg["throttle_max"],
-        )
+        self.mixer = QuadXMixer(read_quad_mix(vehicle), motor_cfg["base_throttle"],
+                                motor_cfg["throttle_min"], motor_cfg["throttle_max"])
 
-        # Loop state
-        self._outer_counter = 0
-        self._rate_setpoint = 0.0
+        self.outer_counter = 0
+        self.outer_elapsed_s = 0.0  # measured time since the angle loops last ran: their dt
 
-        # Post-step telemetry state (updated before step() returns)
-        self.last_gyro_x        = 0.0
-        self.last_ang_err       = 0.0
-        self.last_rate_setpoint = 0.0
-        self.last_rate_error    = 0.0
-        self.last_output        = 0.0
-        self.last_is_outer      = False
+        # Post-step state, updated before step() returns; scalars, so a cycle builds no tuples
+        self.last_roll = 0.0                 # degrees, updated on outer ticks
+        self.last_pitch = 0.0
+        self.last_yaw = 0.0
+        self.last_roll_rate = 0.0            # deg/s
+        self.last_pitch_rate = 0.0
+        self.last_yaw_rate = 0.0
+        self.last_roll_error = 0.0           # angle errors with the feedforward lead, outer ticks
+        self.last_pitch_error = 0.0
+        self.last_roll_rate_setpoint = 0.0
+        self.last_pitch_rate_setpoint = 0.0
+        self.last_roll_output = 0.0
+        self.last_pitch_output = 0.0
+        self.last_yaw_output = 0.0
+        self.last_is_outer = False
 
-    def imu_roll(self, iqr, iqi):
-        """Roll angle in degrees, encoder convention, from the game rotation vector's real and i components.
+    def attitude(self, iqr, iqi, iqj, iqk):
+        """Roll, pitch and yaw in degrees of the body, from the game rotation vector in the IMU's axes."""
+        bx, by, bz = to_body(self.mounting, iqi, iqj, iqk)
+        return quaternion_to_euler_deg(iqr, bx, by, bz)
 
-        The one conversion from raw IMU values to the angle the controller acts on; the PC's preflight
-        check uses it too, so the sweep is judged on exactly what the controller sees.
-        """
-        return self._imu_sign * degrees(2.0 * atan2(iqi, iqr))
+    def body_rates(self, gx_rad, gy_rad, gz_rad):
+        """Roll, pitch and yaw rate in deg/s, from the gyroscope's readings in rad/s in the IMU's axes."""
+        bx, by, bz = to_body(self.mounting, gx_rad, gy_rad, gz_rad)
+        return degrees(bx), degrees(by), degrees(bz)
 
-    def gyro_rate(self, raw_gx_rad):
-        """Roll rate in deg/s as the controller uses it, from the gyroscope's x reading in rad/s."""
-        return self._gyro_sign * self._imu_sign * degrees(raw_gx_rad)
-
-    def step(self, iqr, iqi, iqj, iqk, raw_gx_rad, dt_s, grv_lag_ms):
+    def step(self, iqr, iqi, iqj, iqk, gx_rad, gy_rad, gz_rad, dt_s, grv_lag_ms):
         """One control cycle. Returns (m1, m2, m3, m4) throttle commands.
 
-        raw_gx_rad : gyroscope x reading from the IMU driver, in rad/s
-        iqr/iqi/iqj/iqk : game rotation vector quaternion components
-        dt_s : elapsed seconds since last call
-        grv_lag_ms : measured per-cycle GRV report lag (BNO08x SH-2 sensor report
-            delay field, datasheet S1.3.5.3 "Timestamping" — sample-to-host latency).
-            Combined with the fixed actuator_lag_s (ESC/motor response, not
-            observable from the IMU) to extrapolate the current angle.
-
-        All last_* attributes are updated before returning.
+        iqr/iqi/iqj/iqk : game rotation vector quaternion components, IMU axes
+        gx_rad/gy_rad/gz_rad : calibrated gyroscope readings in rad/s, IMU axes
+        dt_s : measured seconds since the last call; the angle loops use the sum since their previous run
+        grv_lag_ms : measured report lag of the rotation vector, added to the fixed actuator lag as the
+            feedforward lead: each angle is extrapolated by its rate times the lead.
         """
-        gyro_x = self.gyro_rate(raw_gx_rad)
+        roll_rate = degrees(self.x_sign * pick(self.x_axis, gx_rad, gy_rad, gz_rad))
+        pitch_rate = degrees(self.y_sign * pick(self.y_axis, gx_rad, gy_rad, gz_rad))
+        yaw_rate = degrees(self.z_sign * pick(self.z_axis, gx_rad, gy_rad, gz_rad))
 
-        self._outer_counter += 1
-        is_outer = self._outer_counter >= self._outer_ticks
+        self.outer_counter += 1
+        self.outer_elapsed_s += dt_s
+        is_outer = self.outer_counter >= self.outer_ticks
         if is_outer:
-            self._outer_counter = 0
-            imu_roll = self.imu_roll(iqr, iqi)
-            lead_s = grv_lag_ms / 1000.0 + self._actuator_lag_s
-            feedforward_roll = (imu_roll + self._ff_sign * gyro_x * lead_s) - self._setpoint
-            ang_err = self._err_sign * feedforward_roll
-            self.last_ang_err = ang_err
-            self._rate_setpoint = self.angle_pid.compute(ang_err, self.outer_period_s)
+            self.outer_counter = 0
+            roll, pitch, yaw = quaternion_to_euler_deg(
+                iqr,
+                self.x_sign * pick(self.x_axis, iqi, iqj, iqk),
+                self.y_sign * pick(self.y_axis, iqi, iqj, iqk),
+                self.z_sign * pick(self.z_axis, iqi, iqj, iqk))
+            lead_s = grv_lag_ms / MS_PER_S + self.actuator_lag_s
+            roll_error = self.roll_setpoint - (roll + roll_rate * lead_s)
+            pitch_error = self.pitch_setpoint - (pitch + pitch_rate * lead_s)
+            self.last_roll_rate_setpoint = self.roll_angle_pid.compute(roll_error, self.outer_elapsed_s)
+            self.last_pitch_rate_setpoint = self.pitch_angle_pid.compute(pitch_error, self.outer_elapsed_s)
+            self.outer_elapsed_s = 0.0
+            self.last_roll = roll
+            self.last_pitch = pitch
+            self.last_yaw = yaw
+            self.last_roll_error = roll_error
+            self.last_pitch_error = pitch_error
 
-        rate_error = self._rate_setpoint - gyro_x
-        output = self.rate_pid.compute(rate_error, dt_s, measurement=gyro_x)
-        m1, m2, m3, m4 = self.mixer.compute(self._mixer_sign * output)
+        roll_out = self.roll_rate_pid.compute(self.last_roll_rate_setpoint - roll_rate, dt_s, measurement=roll_rate)
+        pitch_out = self.pitch_rate_pid.compute(self.last_pitch_rate_setpoint - pitch_rate, dt_s,
+                                                measurement=pitch_rate)
+        yaw_out = self.yaw_rate_pid.compute(YAW_RATE_SETPOINT - yaw_rate, dt_s, measurement=yaw_rate)
 
-        self.last_gyro_x        = gyro_x
-        self.last_rate_setpoint = self._rate_setpoint
-        self.last_rate_error    = rate_error
-        self.last_output        = output
-        self.last_is_outer      = is_outer
-
-        return m1, m2, m3, m4
-
+        self.last_roll_rate = roll_rate
+        self.last_pitch_rate = pitch_rate
+        self.last_yaw_rate = yaw_rate
+        self.last_roll_output = roll_out
+        self.last_pitch_output = pitch_out
+        self.last_yaw_output = yaw_out
+        self.last_is_outer = is_outer
+        return self.mixer.compute(roll_out, pitch_out, yaw_out)

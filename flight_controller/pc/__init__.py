@@ -11,12 +11,15 @@ if SRC not in sys.path:
     sys.path.insert(0, SRC)
 
 from core.control import (  # noqa: E402
-    ControlCore, SINK_NONE, SINK_SD, assert_dshot_range, assert_motor_range, check_telemetry_sink,
+    ControlCore, SINK_NONE, SINK_SD, assert_dshot_range, assert_loop_ratio, assert_motor_range, check_telemetry_sink,
 )
+from core.fuses import read_fuses  # noqa: E402
+from core.startup import read_startup, startup_duration_ms  # noqa: E402
 from core.record_format import FIELD_NAMES, RECORD_FMT, RECORD_SIZE  # noqa: E402
 from pc.decode import decode_records  # noqa: E402
 
 __all__ = [
-    "ControlCore", "SINK_NONE", "SINK_SD", "assert_dshot_range", "assert_motor_range", "check_telemetry_sink",
+    "ControlCore", "SINK_NONE", "SINK_SD", "assert_dshot_range", "assert_loop_ratio", "assert_motor_range",
+    "check_telemetry_sink", "read_fuses", "read_startup", "startup_duration_ms",
     "FIELD_NAMES", "RECORD_FMT", "RECORD_SIZE", "decode_records",
 ]
