@@ -100,3 +100,36 @@ def test_missing_duration_is_refused(cfg):
     cfg["flight_plan"]["duration_s"] = None
     with pytest.raises(ValueError, match="duration_s"):
         check_config.validate(cfg, floor, ceiling)
+
+
+def test_a_startup_ramp_that_never_advances_is_refused(cfg):
+    floor, ceiling = check_config.dshot_limits()
+    bad = fitting(cfg, 200, floor, ceiling, 100)
+    bad["vehicle"]["startup"]["ramp_step"] = 0
+    with pytest.raises(ValueError, match="ramp_step"):
+        check_config.validate(bad, floor, ceiling)
+
+
+def test_a_fuse_limit_that_is_not_positive_is_refused(cfg):
+    floor, ceiling = check_config.dshot_limits()
+    bad = fitting(cfg, 200, floor, ceiling, 100)
+    bad["vehicle"]["fuses"]["grv_stale_ms"] = 0
+    with pytest.raises(ValueError, match="grv_stale_ms"):
+        check_config.validate(bad, floor, ceiling)
+
+
+def test_longest_arming_is_read_from_the_driver_and_the_vehicle():
+    assert check_config.longest_arming_ms() > 2000
+
+
+def test_a_startup_that_outlasts_the_recording_allowance_is_refused(cfg):
+    floor, ceiling = check_config.dshot_limits()
+    bad = fitting(cfg, 200, floor, ceiling, 100)
+    bad["vehicle"]["startup"]["settle_ms"] = check_config.encoder_stream.LINE_HIGH_OVERHEAD_S * 1000
+    with pytest.raises(ValueError, match="vehicle.startup"):
+        check_config.validate(bad, floor, ceiling)
+
+
+def test_the_current_startup_fits_the_recording_allowance(cfg):
+    check_config.check_startup_fits_recording(cfg["vehicle"], check_config.longest_arming_ms())
+

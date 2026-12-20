@@ -24,6 +24,15 @@ def test_every_deployed_file_exists():
         assert (ROOT / local).is_file(), local
 
 
+def test_every_flight_source_file_is_deployed():
+    """A module of the vehicle missing from the deploy list fails on the Pico with an ImportError no PC test sees."""
+    src = ROOT / "flight_controller" / "src"
+    deployed = {local for local, _ in deploy.SOURCE_FILES}
+    missing = [str(path.relative_to(ROOT).as_posix()) for path in src.rglob("*.py")
+               if "__pycache__" not in path.parts and path.relative_to(ROOT).as_posix() not in deployed]
+    assert missing == []
+
+
 def test_the_flight_pico_gets_no_encoder_driver():
     assert all(remote != "as5600.py" for _, remote in deploy.SOURCE_FILES)
 

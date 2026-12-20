@@ -38,6 +38,8 @@ SOURCE_FILES = [
     ("flight_controller/src/core/attitude.py",                "core/attitude.py"),
     ("flight_controller/src/core/__init__.py",                "core/__init__.py"),
     ("flight_controller/src/core/control.py",                 "core/control.py"),
+    ("flight_controller/src/core/fuses.py",                   "core/fuses.py"),
+    ("flight_controller/src/core/startup.py",                 "core/startup.py"),
     ("flight_controller/src/core/pid.py",                     "core/pid.py"),
     ("flight_controller/src/core/mixer.py",                   "core/mixer.py"),
     ("flight_controller/src/core/record_format.py",           "core/record_format.py"),

@@ -14,11 +14,13 @@ deploy cycle, bench setup, and the full run duration — none of which produce u
 **Motor range:** `base_throttle +/- rate_output_limit` must fit within
 `[throttle_min, throttle_max]`. This is already partially enforced by
 `assert_motor_range` in `flight_controller/src/core/control.py`, called at `ControlCore` init.
-It is the only cross-parameter check currently in the system.
 
 **Loop ratio:** `rate.frequency_hz` must be divisible by `angle.frequency_hz` — the outer
-tick counter uses integer division (`rate_hz // angle_hz`). A non-divisible pair produces
-a loop that never fires the outer tick at the correct cadence.
+tick counter uses integer division (`rate_hz // angle_hz`). Enforced: `assert_loop_ratio` in
+`control.py`, called at `ControlCore` init.
+
+**Start-up vs recording:** arming plus the motor start-up (`vehicle.startup`) must fit in the
+time the wingman records beyond `duration_s`. Enforced on the PC by `check_config.py`.
 
 **Feedforward lead vs loop period:** `feedforward.lead_ms` should be close to one outer
 loop period. A lead_ms that greatly exceeds the outer period extrapolates far past the
