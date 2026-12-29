@@ -48,6 +48,49 @@ Flight Pico:
 | 15 | Wingman start line: high from just before arming until the motors are stopped |
 | 16-19 | SD card on SPI0: MISO, CS, SCK, MOSI |
 
+The flight Pico from above, USB at the top. The numbers inside the board are physical pins; `GPn` is GPIO n, and a pin
+with no function next to it is not assigned.
+
+```text
+                              ┌─────┐
+                      ┌───────┤ USB ├───────┐
+                 GP0  │  1    └─────┘   40  │ VBUS
+                 GP1  │  2              39  │ VSYS  Buck converter +
+                 GND  │  3              38  │ GND   Buck converter -
+   BNO085 reset  GP2  │  4              37  │ 3V3_EN
+BNO085 interrupt GP3  │  5              36  │ 3V3 OUT  BNO085 VIN, SD 3V
+     BNO085 SDA  GP4  │  6              35  │ ADC_VREF
+     BNO085 SCL  GP5  │  7              34  │ GP28
+     BNO085 GND  GND  │  8              33  │ AGND
+  Motor 1 DShot  GP6  │  9              32  │ GP27
+  Motor 2 DShot  GP7  │ 10    Pico 2    31  │ GP26
+  Motor 3 DShot  GP8  │ 11              30  │ RUN
+  Motor 4 DShot  GP9  │ 12   (RP2350)   29  │ GP22
+                 GND  │ 13              28  │ GND
+                 GP10 │ 14              27  │ GP21
+                 GP11 │ 15              26  │ GP20
+                 GP12 │ 16              25  │ GP19  SD MOSI
+                 GP13 │ 17              24  │ GP18  SD SCK
+                 GND  │ 18              23  │ GND   SD GND
+                 GP14 │ 19              22  │ GP17  SD CS
+     Start line  GP15 │ 20    DEBUG     21  │ GP16  SD MISO
+                      └─────────────────────┘
+```
+
+Power for the flight Pico comes from the battery through the ESC and a buck converter, into VSYS (pin 39, 1.8-5.5 V)
+and GND (pin 38):
+
+```text
+┌─────────┐      ┌────────────────┐      ┌────────────────┐      ┌─────────────┐
+│ Battery ├──────┤ KM55A2 4-in-1  ├──────┤ Buck converter ├──────┤ Flight Pico │
+└─────────┘      │ ESC            │      └────────────────┘      └─────────────┘
+                 └───────┬────────┘
+                         │
+                 ┌───────┴────────┐
+                 │ Motors 1-4     │
+                 └────────────────┘
+```
+
 Wingman (same GPIO number as the flight Pico on every shared line, and a shared ground):
 
 | GPIO | Function |
