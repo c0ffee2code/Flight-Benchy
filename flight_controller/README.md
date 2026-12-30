@@ -85,7 +85,7 @@ and GND (pin 38):
                  └────────────────┘
 ```
 
-The constants are in `src/board.py` (I2C, IMU), `src/flight.py` (SD), `src/motors.py` (motors) and `src/start_line.py`
+The constants are in `src/board.py` (I2C, IMU, SD), `src/motors.py` (motors) and `src/start_line.py`
 (GPIO 15).
 
 ## How it works, in short

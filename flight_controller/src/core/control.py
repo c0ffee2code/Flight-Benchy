@@ -36,6 +36,30 @@ def check_telemetry_sink(vehicle):
     return sink
 
 
+def assert_integer_throttles(motor_cfg):
+    """Raise ValueError unless every throttle in vehicle.json's motor section is an integer.
+
+    400.0 passes every range check and fails only in the ramp or in the driver, when the motors already turn.
+    """
+    for key in ("base_throttle", "throttle_min", "throttle_max"):
+        value = motor_cfg[key]
+        if not isinstance(value, int) or isinstance(value, bool):
+            raise ValueError("Config: motor.{}({}) must be an integer".format(key, value))
+
+
+def read_duration_s(flight_plan):
+    """The flight's duration in seconds from flight_plan.json, None for no limit.
+
+    Raises KeyError when it is missing, ValueError when it is neither null nor a positive number.
+    """
+    duration_s = flight_plan["duration_s"]
+    if duration_s is None:
+        return None
+    if not isinstance(duration_s, (int, float)) or isinstance(duration_s, bool) or duration_s <= 0:
+        raise ValueError("Config: duration_s({}) must be a positive number or null".format(duration_s))
+    return duration_s
+
+
 def assert_motor_range(base, output_limit, throttle_min, throttle_max):
     """Raise ValueError if base +/- output_limit falls outside [throttle_min, throttle_max].
 
@@ -116,6 +140,7 @@ class ControlCore:
         motor_cfg = vehicle["motor"]
         setpoint  = flight_plan["setpoint"]
 
+        assert_integer_throttles(motor_cfg)
         assert_loop_ratio(rate_hz, angle_hz)
         self.outer_ticks = rate_hz // angle_hz
         self.actuator_lag_s = vehicle["feedforward"]["actuator_lag_ms"] / MS_PER_S

@@ -2,19 +2,15 @@
 Delete all flight data from the SD card.
 
 Mounts /sd, removes every entry under /sd/flights/, then unmounts.
-Runs on the Pico via:
+Needs the vehicle deployed (deploy.py --full). Runs on the Pico via:
     python -m mpremote connect COM7 run flight_controller/tools/clear_sd.py
 """
 import os
 import time
 from machine import Pin, SPI
 
+import board
 import sdcard
-
-PIN_SD_SCK  = 18
-PIN_SD_MOSI = 19
-PIN_SD_MISO = 16
-PIN_SD_CS   = 17
 
 SD_MOUNT    = "/sd"
 FLIGHTS_DIR = SD_MOUNT + "/flights"
@@ -33,9 +29,9 @@ def rmtree(path):
 
 
 def main():
-    cs_pin = Pin(PIN_SD_CS, Pin.OUT, value=1)
+    cs_pin = Pin(board.PIN_SD_CS, Pin.OUT, value=1)
     spi = SPI(0, baudrate=400_000, polarity=0, phase=0,
-              sck=Pin(PIN_SD_SCK), mosi=Pin(PIN_SD_MOSI), miso=Pin(PIN_SD_MISO))
+              sck=Pin(board.PIN_SD_SCK), mosi=Pin(board.PIN_SD_MOSI), miso=Pin(board.PIN_SD_MISO))
     time.sleep_ms(250)
     sd = sdcard.SDCard(spi, cs_pin, baudrate=25_000_000)
     vfs = os.VfsFat(sd)

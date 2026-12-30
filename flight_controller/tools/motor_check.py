@@ -58,6 +58,7 @@ def main():
     finally:
         if not motors.stop_motors(group, runner):
             raise RuntimeError("Core 1 loop did not stop before deactivate()")
+    motors.check_runner(runner)  # the loop may have died after the last check, before the zeros went out
     print("Done -- motor check complete.")
 
 

@@ -1,15 +1,15 @@
 """
-Tare calibration — before/after bias comparison
+Tare calibration: before/after comparison. Needs the vehicle deployed (deploy.py --full).
 
 Two-phase procedure:
 
-  PHASE 1 — Attach to bench + settle
-    Attach sensor at zero position.
+  PHASE 1: level + settle
+    Set the drone exactly level.
     Wait SETTLE_SECS for Game Rotation Vector to stabilise from accelerometer,
     then collect pre-tare readings.
 
-  PHASE 2 — Tare + verify
-    Tare is applied (Game Rotation Vector basis — no magnetometer required).
+  PHASE 2: Tare + verify
+    Tare is applied (Game Rotation Vector basis, no magnetometer required).
     Post-tare readings are collected and compared.
     Optionally persist the tare offset to BNO085 flash.
 
@@ -21,28 +21,32 @@ Why Game Rotation Vector basis for tare:
   structures, or after moving the device to a new room).
 
   With basis=0 (Rotation Vector) the tare bakes in the current magnetometer
-  heading.  If mag accuracy is 0 on the bench, that heading is arbitrary and
-  the tare produces a ~45 deg tilted reference frame — observed in testing.
+  heading.  If the magnetometer accuracy is 0, that heading is arbitrary and
+  the tare produces a ~45 deg tilted reference frame, as seen in testing.
 
   For yaw accuracy (heading), recalibrate the magnetometer in the operating
-  environment with tests/calibration/test_calibration_mag.py and switch
+  environment with dependencies/BNO085/tools/calibrate_mag.py and switch
   basis back to 0.
 
-  Spec reference: Tare Usage Guide p2–3, SH-2 §6.4.4.1.
+  Spec reference: Tare Usage Guide p2-3, SH-2 section 6.4.4.1.
 
 Output CSVs (on Pico flash):
-  /data/tare_before.csv  — pre-tare IMU roll
-  /data/tare_after.csv   — post-tare IMU roll
+  /data/tare_before.csv: tilt before the tare
+  /data/tare_after.csv: tilt after the tare
 
-References:
-  - specification/BNO080-BNO085-Tare-Function-Usage-Guide.pdf
-  - specification/IMU BNO08x v1.17.pdf, Section 4.1.1
+References, in dependencies/BNO085/references/:
+  - BNO080-BNO085-Tare-Function-Usage-Guide.pdf
+  - IMU BNO08x v1.17.pdf, Section 4.1.1
 """
 
+import os
+import select
+import sys
 from math import atan2
 from micropython import const
 from machine import I2C, Pin
 from utime import ticks_ms, ticks_diff, sleep_ms
+import board
 from i2c import BNO08X_I2C
 
 # === Configuration ===
@@ -52,28 +56,29 @@ SETTLE_SECS = const(30)
 
 # === Ensure output directory exists ===
 try:
-    import os
     os.mkdir("/data")
 except OSError:
     pass
 
 RAD2DEG = 57.2957795
 
-def quat_to_roll(qr, qi):
-    """Roll in degrees from quaternion, matching the formula used by the control loop."""
+def tilt_about_x(qr, qi):
+    """Rotation about the IMU's own x axis in degrees, exact only while the other axes are level.
+
+    Not the controller's roll: the mounting on the frame is not applied (core/attitude.py).
+    """
     return 2.0 * atan2(qi, qr) * RAD2DEG
 
 
 # === Hardware Setup ===
-i2c = I2C(0, scl=Pin(5), sda=Pin(4), freq=400_000)
-reset_pin = Pin(2, Pin.OUT)
-int_pin = Pin(3, Pin.IN, Pin.PULL_UP)
-imu = BNO08X_I2C(i2c, address=0x4a, reset_pin=reset_pin, int_pin=int_pin, debug=True)
+i2c = I2C(board.I2C_BUS, scl=Pin(board.PIN_I2C_SCL), sda=Pin(board.PIN_I2C_SDA), freq=board.I2C_FREQ_HZ)
+reset_pin = Pin(board.PIN_IMU_RST, Pin.OUT)
+int_pin = Pin(board.PIN_IMU_INT, Pin.IN, Pin.PULL_UP)
+imu = BNO08X_I2C(i2c, address=board.IMU_I2C_ADDR, reset_pin=reset_pin, int_pin=int_pin, debug=True)
 
 
 def wait_for_enter(message):
     """Print instructions and drain sensor packets until user presses ENTER."""
-    import select, sys
     print(message)
     while True:
         imu.update_sensors()
@@ -83,18 +88,18 @@ def wait_for_enter(message):
 
 
 # =========================================================================
-# PHASE 1: Sensor on bench — enable, settle + collect pre-tare
+# PHASE 1: Drone level: enable, settle + collect pre-tare
 # =========================================================================
 wait_for_enter(
-    "\n=== Phase 1: Attach to bench ===\n"
-    "  Attach the sensor at the ZERO position.\n"
-    "  Press ENTER when attached and stable.")
+    "\n=== Phase 1: Level ===\n"
+    "  Set the drone exactly level: this attitude will read zero.\n"
+    "  Press ENTER when it is stable.")
 
 imu.game_quaternion.enable(RATE_HZ)
 imu.begin_calibration()
 
 print(f"\nWaiting {SETTLE_SECS}s for Game Rotation Vector to stabilise.")
-print("Keep the lever fixed at zero.\n")
+print("Do not move the drone.\n")
 
 settle_start = ticks_ms()
 last_print = ticks_ms()
@@ -105,9 +110,9 @@ while ticks_diff(ticks_ms(), settle_start) < SETTLE_SECS * 1000:
     if r.sensor_ts_ms != last_grv_ts and ticks_diff(ticks_ms(), last_print) >= 500:
         last_grv_ts = r.sensor_ts_ms
         last_print = ticks_ms()
-        roll = quat_to_roll(r.data[0], r.data[1])
+        tilt = tilt_about_x(r.data[0], r.data[1])
         remaining = (SETTLE_SECS * 1000 - ticks_diff(ticks_ms(), settle_start)) / 1000
-        print(f"  IMU roll: {roll:+.2f}  acc: {r.accuracy}  ({remaining:.0f}s left)")
+        print(f"  tilt about IMU x: {tilt:+.2f}  acc: {r.accuracy}  ({remaining:.0f}s left)")
 
 
 def collect_samples(output_file):
@@ -120,7 +125,7 @@ def collect_samples(output_file):
 
     try:
         f = open(output_file, "w")
-        f.write("T,IMU_ROLL,IMU_ACC,Lag\n")
+        f.write("T,IMU_X_TILT,IMU_ACC,Lag\n")
         while count < SAMPLES_PER_PHASE:
             now_ms = ticks_ms()
 
@@ -137,10 +142,10 @@ def collect_samples(output_file):
             r = imu.game_quaternion.get()
             if r.sensor_ts_ms != last_sample_ts:
                 last_sample_ts = r.sensor_ts_ms
-                roll = quat_to_roll(r.data[0], r.data[1])
+                tilt = tilt_about_x(r.data[0], r.data[1])
                 lag = imu.bno_start_diff(r.host_ts_ms) - r.sensor_ts_ms
                 elapsed = ticks_diff(now_ms, start_ms)
-                f.write(f"{elapsed},{roll:.2f},{r.accuracy},{lag:.1f}\n")
+                f.write(f"{elapsed},{tilt:.2f},{r.accuracy},{lag:.1f}\n")
                 count += 1
     except KeyboardInterrupt:
         pass
@@ -167,11 +172,11 @@ collect_samples("/data/tare_before.csv")
 imu.update_sensors()
 r = imu.game_quaternion.get()
 if r.sensor_ts_ms != last_grv_ts:
-    print(f"\nAt tare moment --- IMU roll: {quat_to_roll(r.data[0], r.data[1]):+.2f}")
+    print(f"\nAt tare moment --- tilt about IMU x: {tilt_about_x(r.data[0], r.data[1]):+.2f}")
 else:
     print("\nAt tare moment --- (IMU not updated)")
 
-print("Applying tare (all axes, Game Rotation Vector basis — no mag required)...")
+print("Applying tare (all axes, Game Rotation Vector basis, no magnetometer required)...")
 imu.tare(0x07, 1)
 
 # Drain any packets the tare command may have triggered before collecting data.
@@ -187,8 +192,8 @@ for _ in range(5):
     r = imu.game_quaternion.get()
     if r.sensor_ts_ms != last_grv_ts_post:
         last_grv_ts_post = r.sensor_ts_ms
-        roll = quat_to_roll(r.data[0], r.data[1])
-        print(f"  IMU roll: {roll:+.2f}")
+        tilt = tilt_about_x(r.data[0], r.data[1])
+        print(f"  tilt about IMU x: {tilt:+.2f}")
     sleep_ms(200)
 
 print("\n--- Post-tare readings ---")
@@ -206,5 +211,3 @@ else:
 print("\nDone. Retrieve files with:")
 print("  mpremote cp :/data/tare_before.csv .")
 print("  mpremote cp :/data/tare_after.csv .")
-print("\nCompare with:")
-print("  python analyse_report_rate.py tare_before.csv tare_after.csv")

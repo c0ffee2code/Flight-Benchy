@@ -44,7 +44,7 @@ The vehicle's one hook for a bench is the start line output (section 6).
   record's definition (`record_format.py`), and is unit-tested on the PC.
 - `src/flight.py` is the entry point, started from outside (today by the PC through `mpremote`). `src/motors.py` builds,
   arms and stops the motors, on the Core 1 loop in `src/core1_runner.py`. `src/start_line.py` is the start line output. `src/telemetry/` holds the recorder and the SD card driver.
-- `src/board.py` holds the IMU's I2C bus, pins and address; `src/imu.py` brings the IMU up; `src/core/attitude.py` turns a
+- `src/board.py` holds the IMU's I2C bus, pins and address, and the SD card's pins; `src/imu.py` brings the IMU up; `src/core/attitude.py` turns a
   quaternion into roll, pitch and yaw and holds the IMU's mounting; `src/imu_axes_check.py` is a readout of the raw three-axis IMU for checking the
   mounting (no motors, no SD card).
 - `config/` holds the vehicle's configuration, the two files that are uploaded with the code (section 5).
@@ -92,7 +92,7 @@ z down; roll positive right side down, pitch positive nose up, yaw positive nose
 `flight.run()` does one flight:
 
 1. load configuration, check the throttle range against the driver's limits and the telemetry sink, build the control
-   core, read the start-up and fuse settings (refused here, before anything is armed), and with sink `sd` read the
+   core, read the start-up and fuse settings and the duration (refused here, before anything is armed), and with sink `sd` read the
    session name the caller put on the Pico;
 2. create the start line output; with sink `sd` mount the SD card, create the session folder and open the log, with
    sink `none` record nothing;
@@ -161,7 +161,7 @@ keys.
 
 - **`vehicle.json`** (the vehicle itself): `loops` (angle: frequency, IMU report, and PID gains, iterm limit and output
   limit for `roll` and `pitch`; rate: the same for `roll`, `pitch` and `yaw`; the rate frequency a whole multiple of
-  the angle frequency), `motor` (base, minimum and maximum throttle),
+  the angle frequency), `motor` (base, minimum and maximum throttle, integers),
   `startup` (`settle_ms`, `ramp_step`, `ramp_step_ms`, `dwell_ms`: integers, the ramp's step and pause positive, the
   waits zero or more), `fuses` (`imu_stale_ms`, `grv_stale_ms`: positive integers),
   `feedforward` (actuator lag), `sensor_orientation.body_from_imu` (the IMU's mounting), `mixer.motors` (per motor in
@@ -170,7 +170,7 @@ keys.
 - **`telemetry.sink`** is required: `sd` records on the SD card, `none` records nothing and leaves the card's pins alone.
   There is no default and no fallback: with `sd`, a card that does not mount aborts the run.
 - **`flight_plan.json`** (the command the vehicle accepts): `setpoint` (roll, pitch and yaw in degrees;
-  `yaw_deg` is not used, yaw is held by rate), and `duration_s` (null means no limit).
+  `yaw_deg` is not used, yaw is held by rate), and `duration_s` (a positive number; null means no limit).
 
 Rules:
 
@@ -185,8 +185,8 @@ Rules:
   raw quaternion in telemetry, which is in the IMU's axes.
 - `tools/deploy.py` runs the whole check (`check_configuration` in `pc/`) before it uploads anything, with the throttle
   limits read from the source of the motor driver it uploads.
-- Validation: the pure checking functions in `core/` (motor range, driver range, loop ratio and telemetry sink in
-  `control.py`, `read_startup` in `startup.py`, `read_fuses` in `fuses.py`) are the schema's executable part. A change
+- Validation: the pure checking functions in `core/` (motor range, integer throttles, driver range, loop ratio, duration and telemetry
+  sink in `control.py`, `read_startup` in `startup.py`, `read_fuses` in `fuses.py`) are the schema's executable part. A change
   to a schema is a change to them in the same commit.
 
 ## 6. Public surface
@@ -261,9 +261,9 @@ Not settled by the code as it stands:
 - **Driver versions.** Nothing in this folder says which versions of the drivers the vehicle was tested with; today the
   consumer's submodules do.
 - **Loop allocation.** The flight loop hands the throttle tuple from `ControlCore.step()` to the motor group as it is,
-  without building a list. The loop still allocates: `step()` returns a new tuple, the driver's `set_all_throttles`
-  builds a checked list on every call, and MicroPython boxes every float result on the heap. Removing the first two
-  needs a change to the driver's API; the floats cannot be avoided in Python. Safety invariant 3 holds for what the
+  without building a list. The loop still allocates: `step()` returns a new tuple, `quaternion_to_euler_deg` returns one on every outer cycle, the driver's `set_all_throttles`
+  builds a checked list on every call, and MicroPython boxes every float result on the heap. Removing the driver's list
+  needs a change to its API; the floats cannot be avoided in Python. Safety invariant 3 holds for what the
   vehicle's own code can control.
 - **Throttle ceiling and hover.** The driver accepts 48-1000, a limit of its own and not the ESC's. How far up the
   vehicle may use it, and the hover throttle, are open (IDEA-012).

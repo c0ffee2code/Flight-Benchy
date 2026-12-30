@@ -59,3 +59,18 @@ def test_recorder_packs_the_fields_in_record_order(recorder_module, cfg):
     assert row["YAW_OUT"] == pytest.approx(core.last_yaw_output, rel=1e-6)
     assert (row["M1"], row["M4"]) == (301, 304)
     assert (row["CAPTURE_M1"], row["CAPTURE_M2"], row["CAPTURE_M4"]) == (11, 0, 44)
+
+
+def test_records_that_cross_a_sector_reach_the_file_unbroken(recorder_module):
+    sink = recorder_module.SdSink.__new__(recorder_module.SdSink)  # without the card its __init__ mounts
+    written = []
+    sink._preallocate_bytes, sink._write_buf = 1 << 20, bytearray(512)
+    sink._buf_pos = sink._file_pos = 0
+    sink._f = type("File", (), {"write": lambda self, data: written.append(bytes(data))})()
+    record = bytearray(168)
+    expected = b""
+    for i in range(20):
+        record[:] = bytes((i + j) % 256 for j in range(168))
+        sink.write_bytes(record)
+        expected += bytes(record)
+    assert b"".join(written) + bytes(sink._write_buf[:sink._buf_pos]) == expected

@@ -1,7 +1,7 @@
 """The checks a configuration has to pass before it reaches the Pico: the flight program's own, run on the PC."""
 import re
 
-from core.control import ControlCore, assert_dshot_range, check_telemetry_sink
+from core.control import ControlCore, assert_dshot_range, check_telemetry_sink, read_duration_s
 from core.fuses import read_fuses
 from core.startup import read_startup
 
@@ -23,6 +23,7 @@ def check_configuration(vehicle, flight_plan, throttle_floor, throttle_ceiling):
     throttle_floor and throttle_ceiling are the limits of the motor driver the vehicle is deployed with.
     """
     ControlCore(vehicle, flight_plan)
+    read_duration_s(flight_plan)
     read_startup(vehicle)
     read_fuses(vehicle)
     motor = vehicle["motor"]

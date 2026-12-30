@@ -96,7 +96,9 @@ class SdSink:
             di = 0
             while di < len(data):
                 take = min(_SECTOR - self._buf_pos, len(data) - di)
-                self._write_buf[self._buf_pos:self._buf_pos + take] = data[di:di + take]
+                # A slice of the record would copy it: only a record that crosses a sector is sliced, through a view
+                self._write_buf[self._buf_pos:self._buf_pos + take] = (
+                    data if take == len(data) else memoryview(data)[di:di + take])
                 self._buf_pos += take
                 di += take
                 if self._buf_pos == _SECTOR:
@@ -198,8 +200,8 @@ class BlackholeSink:
 class TelemetryRecorder:
     """Facade that decimates and writes binary telemetry records, delegating I/O to a sink.
 
-    Records are packed via struct.pack_into into a pre-allocated bytearray with zero
-    heap allocation per record. The record is defined in core/record_format.py; the PC
+    Records are packed via struct.pack_into into a pre-allocated bytearray, and SdSink copies them into its
+    sector buffer without a copy of the record in between. The record is defined in core/record_format.py; the PC
     decodes log.bin with it. The last four fields are each motor's latest raw bidirectional
     DShot capture; they are decoded to eRPM on the PC, as decoding is too slow for the
     control loop.

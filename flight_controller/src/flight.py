@@ -6,26 +6,21 @@ import sys
 
 from bno08x import BNO08X, SensorResetError
 from motor_group import MotorGroup
-from core.control import ControlCore, assert_dshot_range, check_telemetry_sink, SINK_SD
+from core.control import ControlCore, assert_dshot_range, check_telemetry_sink, read_duration_s, SINK_SD
 from core.fuses import FuseReportStaleness, read_fuses
 from core.startup import read_startup, ramp_throttles
 from recorder import TelemetryRecorder, SdSink, BlackholeSink
 from imu import bring_up_imu
+import board
 import motors
 import start_line
 
 # =====================================================
 # Pin assignments
 # =====================================================
-# I2C bus and BNO085 IMU pins: board.py
+# I2C bus, BNO085 IMU and SD card pins: board.py
 # DShot motors: GPIO 6-9, defined in motors.py
 # Start line: GPIO 15, defined in start_line.py
-
-# SD card breakout — SPI0
-PIN_SD_MISO    = const(16)
-PIN_SD_CS      = const(17)
-PIN_SD_SCK     = const(18)
-PIN_SD_MOSI    = const(19)
 
 # =====================================================
 # Constants
@@ -98,10 +93,10 @@ def abort_reason(exc):
 def make_sd_sink(vehicle):
     """Mount the SD card. Raises OSError when it cannot be mounted."""
     return SdSink(
-        sck=PIN_SD_SCK,
-        mosi=PIN_SD_MOSI,
-        miso=PIN_SD_MISO,
-        cs=PIN_SD_CS,
+        sck=board.PIN_SD_SCK,
+        mosi=board.PIN_SD_MOSI,
+        miso=board.PIN_SD_MISO,
+        cs=board.PIN_SD_CS,
         preallocate_bytes=vehicle["telemetry"]["preallocate_bytes"],
     )
 
@@ -218,6 +213,7 @@ def run():
         core = ControlCore(vehicle, flight_plan)
         read_startup(vehicle)  # refuse a bad startup or fuses section before anything is armed
         fuse_settings = read_fuses(vehicle)
+        duration_s = read_duration_s(flight_plan)
         session_name = read_session_name() if record_to_sd else None
 
         line = start_line.make()
@@ -238,7 +234,6 @@ def run():
         print("Armed after {}ms.".format(arm_ms))
 
         start_up_motors(group, runner, vehicle)
-        duration_s = flight_plan["duration_s"]
 
         stabilize(core,
                   group,
@@ -262,6 +257,9 @@ def run():
                 facts["schedule_behind_count"] = runner.schedule_behind_count
                 if not exited:
                     outcome = add_failure(outcome, "Core 1 loop did not stop before deactivate()")
+                elif runner.error is not None and runner.error is not failure:
+                    # It died after the control loop's last check: the zeros may not have gone out
+                    outcome = add_failure(outcome, "Core 1 loop died: " + abort_reason(runner.error))
             except Exception as e:
                 outcome = add_failure(outcome, "stopping the motors failed: " + abort_reason(e))
         if line is not None:

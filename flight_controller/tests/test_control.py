@@ -5,7 +5,7 @@ import pytest
 
 from core.attitude import read_body_from_imu, to_body
 from core.mixer import QuadXMixer, read_quad_mix
-from core.control import ControlCore, assert_dshot_range, assert_loop_ratio
+from core.control import ControlCore, assert_dshot_range, assert_loop_ratio, read_duration_s
 
 DT_S = 1 / 300
 GRV_LAG_MS = 5.7
@@ -238,3 +238,31 @@ def test_control_core_refuses_a_rate_that_is_not_a_multiple_of_the_angle_rate(cf
     cfg["vehicle"]["loops"]["angle"]["frequency_hz"] = 70
     with pytest.raises(ValueError, match="whole multiple"):
         ControlCore(cfg["vehicle"], cfg["flight_plan"])
+
+
+# ---------------------------------------------------------------------------
+# Values that would fail only after arming
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("key", ["base_throttle", "throttle_min", "throttle_max"])
+@pytest.mark.parametrize("make", [float, str, lambda value: True])
+def test_a_throttle_that_is_not_an_integer_is_refused(cfg, key, make):
+    cfg["vehicle"]["motor"][key] = make(cfg["vehicle"]["motor"][key])
+    with pytest.raises(ValueError, match=key):
+        ControlCore(cfg["vehicle"], cfg["flight_plan"])
+
+
+@pytest.mark.parametrize("duration_s", [120, 0.5, None])
+def test_a_valid_duration_is_read(duration_s):
+    assert read_duration_s({"duration_s": duration_s}) == duration_s
+
+
+@pytest.mark.parametrize("duration_s", ["120", 0, -1, True, [120]])
+def test_a_bad_duration_is_refused(duration_s):
+    with pytest.raises(ValueError, match="duration_s"):
+        read_duration_s({"duration_s": duration_s})
+
+
+def test_a_missing_duration_is_refused():
+    with pytest.raises(KeyError, match="duration_s"):
+        read_duration_s({})
