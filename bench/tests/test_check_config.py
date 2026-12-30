@@ -1,4 +1,5 @@
 """PC-side config validation (check_config.py) -- refuses before anything reaches the Pico."""
+import ast
 import copy
 import sys
 from pathlib import Path
@@ -119,7 +120,7 @@ def test_a_fuse_limit_that_is_not_positive_is_refused(cfg):
 
 
 def test_longest_arming_is_read_from_the_driver_and_the_vehicle():
-    assert check_config.longest_arming_ms() > 2000
+    assert check_config.deploy.longest_arming_ms() > 2000
 
 
 def test_a_startup_that_outlasts_the_recording_allowance_is_refused(cfg):
@@ -131,5 +132,15 @@ def test_a_startup_that_outlasts_the_recording_allowance_is_refused(cfg):
 
 
 def test_the_current_startup_fits_the_recording_allowance(cfg):
-    check_config.check_startup_fits_recording(cfg["vehicle"], check_config.longest_arming_ms())
+    check_config.check_startup_fits_recording(cfg["vehicle"], check_config.deploy.longest_arming_ms())
 
+
+def test_the_bench_uses_only_the_published_functions_of_the_deploy_tool():
+    """The vehicle may rename anything in its deploy tool that its SPEC.md does not offer to a consumer."""
+    published = {"deploy", "hard_reset", "source_uploads", "config_uploads", "driver_throttle_limits",
+                 "longest_arming_ms", "COM_PORT"}
+    bench = Path(__file__).resolve().parents[1]
+    for path in bench.rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "deploy":
+                assert node.attr in published, (path.name, node.attr)

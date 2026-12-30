@@ -94,6 +94,16 @@ def driver_throttle_limits():
     return source_constant("MIN_THROTTLE", source), source_constant("THROTTLE_CEILING", source)
 
 
+def longest_arming_ms():
+    """The longest a flight waits for its ESCs to arm: the driver's arming window plus the margin in src/motors.py.
+
+    Read from both sources, neither of which can be imported on the PC.
+    """
+    window = source_constant("DEFAULT_ARM_DURATION_MS", (DRIVERS / MOTOR_GROUP_FILE).read_text(encoding="utf-8"))
+    margin = source_constant("ARM_TIMEOUT_MARGIN_MS", (VEHICLE / "src" / "motors.py").read_text(encoding="utf-8"))
+    return window + margin
+
+
 def configuration_problem():
     """Why the flight program would refuse the configuration files, or None when it would accept them."""
     try:

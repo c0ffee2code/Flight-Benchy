@@ -28,8 +28,8 @@ consumer, plus what the bench keeps for itself.
 - **Self-contained tests**: the vehicle's tests pass on their own; the bench does not run them on the vehicle's behalf,
   except as a gate before a flight.
 
-A change to any of these is versioned by the vehicle (SPEC.md, section 6). The bench updates its submodule pointer
-deliberately and reads the vehicle's changelog first.
+Any of these may change without notice while the vehicle is pre-alpha (`flight_controller/SPEC.md`, section 6): there is no
+version, changelog or compatibility path. The bench follows in the same change.
 
 ## What the bench owns
 

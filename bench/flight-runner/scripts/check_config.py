@@ -31,15 +31,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import encoder_stream  # noqa: E402
 import vehicle_path  # noqa: E402,F401  (makes the vehicle's `pc` package importable)
 import deploy  # noqa: E402
-from pc import SINK_SD, check_configuration, source_constant, startup_duration_ms  # noqa: E402
+from pc import SINK_SD, check_configuration, startup_duration_ms  # noqa: E402
 
-CONFIG_PATHS = {
-    "vehicle": deploy.CONFIG / "vehicle.json",
-    "flight_plan": deploy.CONFIG / "flight_plan.json",
-    "bench": ROOT / "bench" / "bench.json",
-}
-MOTOR_GROUP_PATH = deploy.DRIVERS / deploy.MOTOR_GROUP_FILE
-VEHICLE_MOTORS_PATH = deploy.VEHICLE / "src" / "motors.py"
+# The vehicle's own files, wherever it keeps them, and the bench's
+CONFIG_PATHS = {Path(name).stem: path for path, name in deploy.config_uploads()}
+CONFIG_PATHS["bench"] = ROOT / "bench" / "bench.json"
 MS_PER_S = 1000
 
 ENCODER_COUNTS = 4096          # AS5600: 12-bit angle
@@ -49,16 +45,6 @@ ENCODER_MAX_SAMPLE_HZ = 1000   # a chosen bound, not a measured limit of the rec
 def load_config():
     """The three configuration files, keyed by file name without extension."""
     return {name: json.loads(path.read_text(encoding="utf-8")) for name, path in CONFIG_PATHS.items()}
-
-
-def longest_arming_ms():
-    """The longest the vehicle waits for its ESCs to arm: the driver's arming window plus the vehicle's margin.
-
-    Both are read from their source files (neither can be imported on the PC), so they are never copied here.
-    """
-    window = source_constant("DEFAULT_ARM_DURATION_MS", MOTOR_GROUP_PATH.read_text(encoding="utf-8"))
-    margin = source_constant("ARM_TIMEOUT_MARGIN_MS", VEHICLE_MOTORS_PATH.read_text(encoding="utf-8"))
-    return window + margin
 
 
 def check_startup_fits_recording(vehicle, arming_ms):
@@ -98,7 +84,7 @@ def validate(cfg, floor, ceiling):
         raise ValueError(f"flight_plan.duration_s={duration_s} is longer than the wingman's encoder recording allows "
                          f"({longest_s} s)")
     check_configuration(cfg["vehicle"], cfg["flight_plan"], floor, ceiling)
-    check_startup_fits_recording(cfg["vehicle"], longest_arming_ms())
+    check_startup_fits_recording(cfg["vehicle"], deploy.longest_arming_ms())
     sink = cfg["vehicle"]["telemetry"]["sink"]
     if sink != SINK_SD:
         raise ValueError(f'vehicle.telemetry.sink is "{sink}": a bench run pulls log.bin from the SD card, '

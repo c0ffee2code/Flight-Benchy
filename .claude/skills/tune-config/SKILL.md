@@ -48,7 +48,7 @@ The goal is not to produce optimal configs faster. The goal is to produce unders
 
 ## The specification.json model
 
-`specification.json` is the slowly-evolving spec of what success means for this rig. It lives at the project root next to `config.json` and is copied into each run folder by `SdSink`. Each KPI has three thresholds: `pass`, `good`, and `excellent`.
+`specification.json` is the slowly-evolving spec of what success means for this rig. It lives at `bench/specification.json`, the only copy to edit, and `pull_flights.py` copies it into each run folder. Each KPI has three thresholds: `pass`, `good`, and `excellent`.
 
 Two files; two rates of change:
 
