@@ -49,9 +49,9 @@
     }
   },
   "motor": {
-    "base_throttle": 250,
+    "base_throttle": 400,
     "throttle_min": 48,
-    "throttle_max": 500
+    "throttle_max": 600
   },
   "startup": {
     "settle_ms": 5000,

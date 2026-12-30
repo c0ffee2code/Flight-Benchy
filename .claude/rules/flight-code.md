@@ -13,7 +13,7 @@ pointer to the record that says why where one exists.
    not stop an AM32 motor: it holds its last throttle until the ESC's signal-loss timeout. Do not chain other stop
    calls around it. When it reports that the loop did not exit, the run is an abort, never silently ignored. A fuse
    stops the motors by raising; `finally` does the rest. (DR-017)
-2. **Throttle is 0 or 48-500.** The driver raises on anything else; it does not clamp. A config is validated on the PC
+2. **Throttle is 0 or 48-1000.** The driver raises on anything else; it does not clamp. A config is validated on the PC
    before it reaches the Pico, and `flight.py` repeats the check before arming. (DR-017)
 3. **The control loop has a budget.** No reply decoding, no `print()`, no string formatting and no per-cycle allocation
    inside it. Raw DShot captures are logged and decoded on the PC. Console and SD activity on Core 0 spreads the frame

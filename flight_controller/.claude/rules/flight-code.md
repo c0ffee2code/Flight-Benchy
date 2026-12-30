@@ -14,7 +14,7 @@ How the code works is in `SPEC.md`. These are the rules to keep.
    not stop an AM32 motor: it holds its last throttle until the ESC's signal-loss timeout. Do not chain other stop
    calls around it. When it reports that the loop did not exit, the run is an abort, never silently ignored. A fuse
    stops the motors by raising; `finally` does the rest.
-2. **Throttle is 0 or 48-500.** The driver raises on anything else; it does not clamp. A configuration is validated by
+2. **Throttle is 0 or 48-1000.** The driver raises on anything else; it does not clamp. A configuration is validated by
    the consumer before it reaches the Pico, and `flight.py` repeats the check before arming.
 3. **The control loop has a budget.** No reply decoding, no `print()`, no string formatting and no per-cycle allocation
    inside it. Raw DShot captures are logged and decoded on the PC. Console and SD activity on Core 0 spreads the frame

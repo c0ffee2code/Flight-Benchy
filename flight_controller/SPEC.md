@@ -136,7 +136,7 @@ These hold for every change; they are the flight-code rules (`.claude/rules/flig
 
 1. Every code path that arms the motors stops them in `finally` with one call, `motors.stop_motors()`. A fuse stops the
    motors by raising. Ending the signal alone does not stop an AM32 motor.
-2. Throttle is 0 or 48-500. The driver raises on anything else and does not clamp. The configuration is checked before
+2. Throttle is 0 or 48-1000. The driver raises on anything else and does not clamp. The configuration is checked before
    arming, and again by the consumer before it reaches the Pico.
 3. The control loop has a budget: no reply decoding, `print()`, string formatting or per-cycle allocation inside it.
 4. Every algorithm parameter comes from configuration; validation of configuration keys is all or none.
@@ -255,7 +255,7 @@ Not settled by the code as it stands:
   builds a checked list on every call, and MicroPython boxes every float result on the heap. Removing the first two
   needs a change to the driver's API; the floats cannot be avoided in Python. Safety invariant 3 holds for what the
   vehicle's own code can control.
-- **Throttle ceiling and hover.** The driver accepts 48-500; whether 500 is a bench limit or an ESC limit, and the
-  hover throttle, are open (IDEA-012).
+- **Throttle ceiling and hover.** The driver accepts 48-1000, a limit of its own and not the ESC's. How far up the
+  vehicle may use it, and the hover throttle, are open (IDEA-012).
 - **Session naming without a consumer.** The session name comes from a file the consumer uploads; on-board naming is
   part of IDEA-011.

@@ -48,7 +48,8 @@ hardware, the throttle range and hover, the closed-loop start-up, and the bench'
   - The preflight sweep (DR-018) is the bench's tool for checking signs, but it needs a mount that frees one axis at a
     time.
 - **Throttle range and hover.**
-  - The DShot driver accepts throttle 48-500. 500 is a bench ceiling for what has been tested, not an ESC limit.
+  - The DShot driver accepts throttle 48-1000. The ceiling is the driver's own, not an ESC limit; nothing above 500
+    had been run when it was raised.
   - Hover throttle for the vehicle's mass is unknown: the thrust curve per motor and prop (DR-007) was never measured.
   - Both have to be settled before the first hover. Throttles above 500 are tested on the DShot bench first, then the
     thrust curve is measured.

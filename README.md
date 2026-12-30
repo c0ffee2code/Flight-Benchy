@@ -128,7 +128,7 @@ bench's `start_line.py` (GPIO 15) and `pipelines/flight-runner/scripts/record_en
   - Four bidirectional DShot600 motors use PIO state-machine pairs (0,1), (2,3) in PIO0 and (4,5), (6,7) in PIO1.
   - The driver's `update()` runs on Core 1 every 1045 µs.
   - Arming takes at least 2 s and completes only when every ESC replies.
-  - Throttle is 0 or 48-500.
+  - Throttle is 0 or 48-1000.
   - Every exit sends throttle 0 through the live loop before the signal ends (DR-017).
 - **Telemetry (`flight_controller/src/telemetry/`, DR-002, DR-016).** Binary records (`core/record_format.py`, 168 bytes) go to a pre-allocated file on the SD card; time-gated GC keeps the loop's timing even. Each record ends with every motor's latest raw DShot reply, decoded to eRPM on the PC.
 - **Runs (`pipelines/flight-runner/`, DR-017).** The PC does the whole run, after the DShot test bench's model:
@@ -283,7 +283,7 @@ The bench moves to the [DShot](dependencies/DShot) test bench's power train: a K
   - it validates the config before anything reaches the Pico;
   - it pulls the session and analyses it.
 
-Code done; bench verification and retuning for the new motors are pending. The throttle settings of the old power train lie outside the driver's 48-500 range and are refused until retuned. A spin fuse (abort on a motor that stops replying) is in the backlog ([IDEA-010](ideas/IDEA-010-motor-spin-fuse.md)). See [DR-017](decision/DR-017-bidirectional-dshot-four-motors.md).
+Code done; bench verification and retuning for the new motors are pending. The throttle settings of the old power train lie outside the vehicle's configured range and are refused until retuned. A spin fuse (abort on a motor that stops replying) is in the backlog ([IDEA-010](ideas/IDEA-010-motor-spin-fuse.md)). See [DR-017](decision/DR-017-bidirectional-dshot-four-motors.md).
 
 **Depends on:** retuning throttle range and gains on the new power train.
 
