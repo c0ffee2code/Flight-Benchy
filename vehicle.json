@@ -70,13 +70,13 @@
   "sensor_orientation": {
     "body_from_imu": [
       [
+        -1,
         0,
-        1,
         0
       ],
       [
-        1,
         0,
+        1,
         0
       ],
       [
