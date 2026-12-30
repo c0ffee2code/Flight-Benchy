@@ -49,7 +49,7 @@
     }
   },
   "motor": {
-    "base_throttle": 280,
+    "base_throttle": 250,
     "throttle_min": 48,
     "throttle_max": 500
   },
@@ -89,20 +89,6 @@
   "mixer": {
     "motors": [
       {
-        "position": "front right",
-        "spin": "ccw",
-        "roll": -1,
-        "pitch": 1,
-        "yaw": 1
-      },
-      {
-        "position": "rear right",
-        "spin": "cw",
-        "roll": -1,
-        "pitch": -1,
-        "yaw": -1
-      },
-      {
         "position": "rear left",
         "spin": "ccw",
         "roll": 1,
@@ -115,6 +101,20 @@
         "roll": 1,
         "pitch": 1,
         "yaw": -1
+      },
+      {
+        "position": "rear right",
+        "spin": "cw",
+        "roll": -1,
+        "pitch": -1,
+        "yaw": -1
+      },
+      {
+        "position": "front right",
+        "spin": "ccw",
+        "roll": -1,
+        "pitch": 1,
+        "yaw": 1
       }
     ]
   },
