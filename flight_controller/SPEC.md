@@ -242,9 +242,10 @@ The folder is to become its own repository, with the bench consuming it as a sub
 
 Not settled by the code as it stands:
 
-- **Placeholders.** The root `vehicle.json` and `tests/fixtures/vehicle.json` hold the frame's IMU mounting as checked by
-  hand (axes and signs, not angles); the gyroscope's axes, which ESC channel drives which motor position, the
-  propellers' spin directions, the gains and the base throttle are placeholders, unchecked on hardware.
+- **Placeholders.** The root `vehicle.json` holds the frame's IMU mounting as checked by hand (axes and signs, not
+  angles), and the motor positions and spin directions as seen by spinning each motor alone. The gyroscope's axes, the
+  gains and the base throttle are placeholders, unchecked on hardware. `tests/fixtures/vehicle.json` is the tests' own
+  configuration: its motor order is not the frame's.
 - **Arming and the closed-loop start-up** (section 1, IDEA-011), which also wait on the choice of control link.
 - **Imports from the DShot test bench.** The flight program imports `core1_runner` and `start_line`, which live in the
   DShot test bench submodule, not in the DShot driver. Whether they move into the vehicle's `src/` or stay a

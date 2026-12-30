@@ -7,7 +7,7 @@ Test bench for learning flight control systems, built around a Raspberry Pi Pico
 - **Raspberry Pi Pico 2** — Main microcontroller (RP2350, dual-core)
 - **AS5600 Magnetic Encoder** — 12-bit absolute position at pivot (ground truth reference, ~0.088° resolution); bench equipment, read by the wingman, not by the flight Pico (DR-018)
 - **BNO085 IMU** — 9-axis IMU with onboard sensor fusion; game rotation vector (GRV, 0x08) for outer angle loop, calibrated gyroscope (0x02) for inner rate loop
-- **Skystar KM55A2 4-in-1 ESC (AM32 2.22)** — bidirectional DShot600 via PIO on GPIO 6-9, with per-motor eRPM replies (see [DR-017](decision/DR-017-bidirectional-dshot-four-motors.md))
+- **OpenESC-20x20 rev3.1 4-in-1 ESC (AM32 2.22)** — the ESC the drone flies with; bidirectional DShot600 via PIO on GPIO 6-9, with per-motor eRPM replies (see [DR-017](decision/DR-017-bidirectional-dshot-four-motors.md)). Hardware facts and limits: [OPENESC_20X20.md](dependencies/DShot/specification/OPENESC_20X20.md)
 - **4x BETAFPV LAVA 1104 7200KV motors** with Gemfan 2218 three-blade props — two per lever end
 - **Adafruit Micro SD SPI Breakout** ([#4682](https://www.adafruit.com/product/4682)) — MicroSD for black box telemetry logging
 - **Adafruit PCF8523 RTC Breakout** ([#5189](https://www.adafruit.com/product/5189)) — on the I2C bus, no longer used by a flight (the PC names each session)
@@ -35,6 +35,20 @@ Thrust pushes the motor's end **down**. Every angle in code, config and telemetr
 - To raise a low M1 end, give M2 (and M4) more throttle.
 - Sensor signs are set in `vehicle.sensor_orientation.imu_invert` in `vehicle.json` (covers roll and gyro, the same physical axis) and `encoder.invert` in `bench.json`. Control-law signs are set in `vehicle.signs`. There are no hardcoded negations.
 - The preflight sweep checks the signs and the motor-to-end mapping from the encoder before every flight; after a reassembly it is run on its own (`pipelines/flight-runner/preflight.py`).
+
+### Motor positions on the drone
+
+Seen from above, with the Pico's USB end as the nose:
+
+| Motor | GPIO | Position | Turns | ESC setting "direction reversed" |
+|-------|------|-------------|-------------------|-----|
+| M1    | 6    | rear left   | counter-clockwise | on  |
+| M2    | 7    | front left  | clockwise         | off |
+| M3    | 8    | rear right  | clockwise         | off |
+| M4    | 9    | front right | counter-clockwise | on  |
+
+The mix table (`vehicle.mixer.motors` in `vehicle.json`) follows from this. All four motors are wired to the ESC in the
+same order, so the directions depend on the ESC setting: an ESC with default settings turns its motor clockwise.
 
 ### Pin assignments
 
@@ -82,7 +96,7 @@ and GND (pin 38):
 
 ```text
 ┌─────────┐      ┌────────────────┐      ┌────────────────┐      ┌─────────────┐
-│ Battery ├──────┤ KM55A2 4-in-1  ├──────┤ Buck converter ├──────┤ Flight Pico │
+│ Battery ├──────┤ OpenESC 4-in-1 ├──────┤ Buck converter ├──────┤ Flight Pico │
 └─────────┘      │ ESC            │      └────────────────┘      └─────────────┘
                  └───────┬────────┘
                          │
@@ -261,7 +275,7 @@ A later `angle_kd` sweep (0.5→0.7, 2026-05-31) settled on 0.65.
 
 ### Bidirectional DShot, four motors, PC-orchestrated runs — IN PROGRESS (2026-11-15)
 
-The bench moves to the [DShot](dependencies/DShot) test bench's power train: a KM55A2 4-in-1 ESC on AM32 2.22 driving four 1104 motors (two per lever end) with bidirectional DShot600.
+The bench moves to the [DShot](dependencies/DShot) test bench's power train: a KM55A2 4-in-1 ESC on AM32 2.22 driving four 1104 motors (two per lever end) with bidirectional DShot600. The drone itself flies with the OpenESC-20x20, on the same firmware version and motors.
 - **Motors.** The driver's command loop runs on Core 1. Arming waits until every ESC replies. Every exit path stops the motors by sending throttle 0 before ending the signal.
 - **Telemetry.** Each motor's raw reply is logged and decoded to eRPM on the PC.
 - **Display Pack removed.** Runs are started and judged from the PC, as on the DShot bench:
