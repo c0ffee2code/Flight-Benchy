@@ -7,34 +7,25 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "pipelines" / "flight-runner"))
-sys.path.insert(0, str(ROOT / "pipelines" / "flight-runner" / "scripts"))
-sys.path.insert(0, str(ROOT / "pipelines" / "flight-analyser" / "scripts"))
+sys.path.insert(0, str(ROOT / "bench" / "flight-runner"))
+sys.path.insert(0, str(ROOT / "bench" / "flight-runner" / "scripts"))
+sys.path.insert(0, str(ROOT / "bench" / "flight-analyser" / "scripts"))
 
-import deploy  # noqa: E402
 import encoder_stream  # noqa: E402
 import pull_flights  # noqa: E402
 from pc import RECORD_FMT  # noqa: E402  (put on sys.path by pull_flights)
+import deploy  # noqa: E402  (put on sys.path by pull_flights)
 import run  # noqa: E402  (imported for the check that the runner loads on the PC)
 from configuration_loader import load_configuration  # noqa: E402
 
 
-def test_every_deployed_file_exists():
-    for local, _ in deploy.SOURCE_FILES + deploy.CONFIG_FILES:
-        assert (ROOT / local).is_file(), local
-
-
-def test_every_flight_source_file_is_deployed():
-    """A module of the vehicle missing from the deploy list fails on the Pico with an ImportError no PC test sees."""
-    src = ROOT / "flight_controller" / "src"
-    deployed = {local for local, _ in deploy.SOURCE_FILES}
-    missing = [str(path.relative_to(ROOT).as_posix()) for path in src.rglob("*.py")
-               if "__pycache__" not in path.parts and path.relative_to(ROOT).as_posix() not in deployed]
-    assert missing == []
+def test_the_bench_provides_every_file_the_vehicle_deploys():
+    for local, _ in deploy.source_uploads() + deploy.config_uploads():
+        assert local.is_file(), local
 
 
 def test_the_flight_pico_gets_no_encoder_driver():
-    assert all(remote != "as5600.py" for _, remote in deploy.SOURCE_FILES)
+    assert all(remote != "as5600.py" for _, remote in deploy.source_uploads())
 
 
 def write_config_files(folder, cfg):
@@ -137,10 +128,10 @@ def test_analyser_refuses_a_run_folder_without_bench_json(tmp_path, cfg):
         load_configuration(tmp_path)
 
 
-def test_pull_places_the_bench_files_raw_from_the_project_root(tmp_path):
+def test_pull_places_the_bench_files_raw(tmp_path):
     pull_flights.place_bench_files(tmp_path)
     for name in pull_flights.BENCH_FILES:
-        assert (tmp_path / name).read_bytes() == (pull_flights.ROOT / name).read_bytes()
+        assert (tmp_path / name).read_bytes() == (pull_flights.BENCH_DIR / name).read_bytes()
 
 
 def test_pull_keeps_bench_files_already_in_the_session(tmp_path):

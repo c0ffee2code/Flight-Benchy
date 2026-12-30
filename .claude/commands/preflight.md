@@ -1,5 +1,5 @@
 Ask the user to confirm the bench is set up before running: the lever free to move, the wingman connected, the
-flight Pico deployed (`deploy.py --full`). Run `python pipelines/flight-runner/preflight.py` and report the result.
+flight Pico deployed (`deploy.py --full`). Run `python bench/flight-runner/preflight.py` and report the result.
 
 Each motor in turn (M2, M1, M4, M3) pushes its lever end down while the wingman records the encoder; the PC checks that
 every motor pushes its own end, that the IMU follows the encoder (the same sign contracts as the analyser's invariants)

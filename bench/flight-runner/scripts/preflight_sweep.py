@@ -7,7 +7,7 @@ line (GPIO 15). The PC then checks (preflight_check.py) that each motor pushed i
 follows the encoder, before any closed-loop flight. This replaces an in-flight sign fuse: the flight controller
 has no encoder.
 
-Run via:  python pipelines/flight-runner/scripts/pico_run.py pipelines/flight-runner/scripts/preflight_sweep.py
+Run via:  python flight_controller/tools/pico_run.py bench/flight-runner/scripts/preflight_sweep.py
 (run.py runs it as its preflight stage, with the encoder recorder started first). Needs deploy.py --full.
 
 No I/O while the motors run: samples go into preallocated arrays and are printed after the motors have stopped.

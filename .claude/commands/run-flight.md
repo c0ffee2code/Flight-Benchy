@@ -12,7 +12,7 @@ reports facts (console `Outcome:` line, `meta.txt`), the PC records and judges.
 
 1. Run:
    ```
-   python pipelines/flight-runner/run.py
+   python bench/flight-runner/run.py
    ```
    Parse the last stdout line as JSON. On `failed`: report `stage`, `rig_state`, `run_id`
    and `error_summary`. If `run_id` is set, `test_runs/flights/<run_id>/session.json`

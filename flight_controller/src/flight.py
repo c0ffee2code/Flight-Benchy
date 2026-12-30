@@ -19,7 +19,7 @@ import start_line
 # =====================================================
 # I2C bus and BNO085 IMU pins: board.py
 # DShot motors: GPIO 6-9, defined in motors.py
-# Start/end line to the wingman: GPIO 15, defined in start_line.py
+# Start line: GPIO 15, defined in start_line.py
 
 # SD card breakout — SPI0
 PIN_SD_MISO    = const(16)

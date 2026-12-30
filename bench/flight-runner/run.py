@@ -1,7 +1,7 @@
 """
 run.py -- one flight, orchestrated from the PC, end to end.
 
-  python pipelines/flight-runner/run.py
+  python bench/flight-runner/run.py
 
 Steps: name the session and create its folder + session.json -> tests -> config
 check (on the PC, before anything reaches the Pico) -> wingman connected -> deploy
@@ -37,14 +37,15 @@ from pathlib import Path
 
 SCRIPTS = Path(__file__).parent / "scripts"
 sys.path.insert(0, str(SCRIPTS))
-import check_config  # noqa: E402
-import deploy  # noqa: E402  (scripts/ is not a package)
+import check_config  # noqa: E402  (scripts/ is not a package)
 import encoder_stream  # noqa: E402
 import record_encoder  # noqa: E402
+import vehicle_path  # noqa: E402,F401  (makes the vehicle's deploy tool importable)
+import deploy  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 FLIGHTS_DIR = ROOT / "test_runs" / "flights"
-ANALYSER = ROOT / "pipelines" / "flight-analyser" / "run.py"
+ANALYSER = ROOT / "bench" / "flight-analyser" / "run.py"
 COM_PORT = deploy.COM_PORT
 PYTHON = sys.executable
 
@@ -229,7 +230,7 @@ def main():
     session = session_name(started)
     folder = FLIGHTS_DIR / session
     folder.mkdir(parents=True, exist_ok=False)
-    config_bytes = b"".join((ROOT / (name + ".json")).read_bytes() for name in check_config.CONFIG_NAMES)
+    config_bytes = b"".join(path.read_bytes() for path in check_config.CONFIG_PATHS.values())
     commit, dirty = git_state()
     manifest = build_manifest(session, started, sys.argv, commit, dirty, config_bytes)
     write_manifest(folder, manifest)

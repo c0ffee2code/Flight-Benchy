@@ -7,7 +7,7 @@ Arguments: `<run_id>` — the run folder name under `test_runs/flights/`
 
 1. Run:
    ```
-   python pipelines/flight-analyser/run.py <run_id>
+   python bench/flight-analyser/run.py <run_id>
    ```
    Parse stdout as JSON. On `failed`: report `stage` and `error_summary`. Stop.
 

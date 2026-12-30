@@ -141,3 +141,23 @@ constraint on the vehicle's motion, not a mode of the vehicle, and the vehicle d
 There is no profile key and no lever controller; the lever's sign settings (`signs`, `imu_invert`) are replaced by the
 IMU's mounting and the X-quad mix table in `vehicle.json`. The rig makes a held axis sit at its setpoint, or accepts
 that its loop saturates.
+
+## Amendment — 2026-12-30: the vehicle deploys itself, the drivers stay shared
+
+Section 3 gave the vehicle both its drivers and its deploy list. Only the list moves: the vehicle has its own deploy
+tool, which knows every file the flight Pico needs, and its own tools to start a script and check the motors. The
+drivers stay in the root `dependencies/`, shared by the vehicle and the bench, and the folder that holds the vehicle
+provides them. The list is part of the tool, not a separate manifest, because nothing else reads it.
+
+The motivation is that the vehicle is now flown without the bench: held by hand, or in a harness that lets it almost
+fly. Such a run needs neither the wingman nor the encoder, and must not depend on the bench's runner.
+
+Two consequences for ownership:
+
+- The Core 1 command loop and the start line came from the DShot repository's test bench. They are the vehicle's own now:
+  which core runs the loop is the application's choice, and the start line is part of the vehicle's public surface.
+- Section 2 let the bench write the vehicle's two configuration files. They describe the drone (its motors, the IMU's
+  mounting, its gains) and the command it flies, so they live in the vehicle's folder, and the bench's own two files in
+  the bench's. The deploy tool refuses a configuration the flight program would refuse, before it uploads anything.
+
+Still open: whether the vehicle's repository pins the driver versions it was tested with.

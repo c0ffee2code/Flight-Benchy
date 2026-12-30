@@ -2,9 +2,10 @@
 check_config.py -- validate the configuration files on the PC, before anything is loaded into the Pico.
 
 Run from project root:
-  python pipelines/flight-runner/scripts/check_config.py
+  python bench/flight-runner/scripts/check_config.py
 
-The configuration is three files at the project root: vehicle.json, flight_plan.json and bench.json.
+The configuration is three files: vehicle.json and flight_plan.json, the vehicle's (flight_controller/config/), and
+bench/bench.json.
 Applies the same checks the Pico would, so a config that would be refused is
 refused here, before any deploy, reset or motor spin:
   - flight_plan.duration_s is set
@@ -22,7 +23,6 @@ micropython and cannot be imported on the PC), so they are never copied here.
 Exit code 0 = valid; 1 = invalid, with the reason on stdout.
 """
 import json
-import re
 import sys
 from pathlib import Path
 
@@ -30,36 +30,25 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import encoder_stream  # noqa: E402
 import vehicle_path  # noqa: E402,F401  (makes the vehicle's `pc` package importable)
-from pc import (  # noqa: E402
-    ControlCore, assert_dshot_range, check_telemetry_sink, read_fuses, read_startup, startup_duration_ms, SINK_SD,
-)
+import deploy  # noqa: E402
+from pc import SINK_SD, check_configuration, source_constant, startup_duration_ms  # noqa: E402
 
-CONFIG_NAMES = ("vehicle", "flight_plan", "bench")   # each is <name>.json at the project root
-MOTOR_GROUP_PATH = ROOT / "dependencies" / "DShot" / "driver" / "motor_group.py"
-VEHICLE_MOTORS_PATH = ROOT / "flight_controller" / "src" / "motors.py"
+CONFIG_PATHS = {
+    "vehicle": deploy.CONFIG / "vehicle.json",
+    "flight_plan": deploy.CONFIG / "flight_plan.json",
+    "bench": ROOT / "bench" / "bench.json",
+}
+MOTOR_GROUP_PATH = deploy.DRIVERS / deploy.MOTOR_GROUP_FILE
+VEHICLE_MOTORS_PATH = deploy.VEHICLE / "src" / "motors.py"
 MS_PER_S = 1000
 
 ENCODER_COUNTS = 4096          # AS5600: 12-bit angle
 ENCODER_MAX_SAMPLE_HZ = 1000   # a chosen bound, not a measured limit of the recorder
 
 
-def load_config(root=ROOT):
-    """The three configuration files from root, keyed by file name without extension."""
-    return {name: json.loads((root / (name + ".json")).read_text(encoding="utf-8")) for name in CONFIG_NAMES}
-
-
-def driver_constant(name, source, path=MOTOR_GROUP_PATH):
-    """The integer a source file assigns to name, plain (NAME = 2000) or through const() (NAME = const(2000))."""
-    match = re.search(r"^\s*" + name + r"\s*=\s*(?:const\()?(\d+)\)?\s*(?:#.*)?$", source, re.MULTILINE)
-    if match is None:
-        raise ValueError(f"{name} not found in {path.name}")
-    return int(match.group(1))
-
-
-def dshot_limits():
-    """(MIN_THROTTLE, THROTTLE_CEILING) as the DShot driver defines them."""
-    source = MOTOR_GROUP_PATH.read_text(encoding="utf-8")
-    return driver_constant("MIN_THROTTLE", source), driver_constant("THROTTLE_CEILING", source)
+def load_config():
+    """The three configuration files, keyed by file name without extension."""
+    return {name: json.loads(path.read_text(encoding="utf-8")) for name, path in CONFIG_PATHS.items()}
 
 
 def longest_arming_ms():
@@ -67,9 +56,8 @@ def longest_arming_ms():
 
     Both are read from their source files (neither can be imported on the PC), so they are never copied here.
     """
-    window = driver_constant("DEFAULT_ARM_DURATION_MS", MOTOR_GROUP_PATH.read_text(encoding="utf-8"))
-    margin = driver_constant("ARM_TIMEOUT_MARGIN_MS", VEHICLE_MOTORS_PATH.read_text(encoding="utf-8"),
-                             VEHICLE_MOTORS_PATH)
+    window = source_constant("DEFAULT_ARM_DURATION_MS", MOTOR_GROUP_PATH.read_text(encoding="utf-8"))
+    margin = source_constant("ARM_TIMEOUT_MARGIN_MS", VEHICLE_MOTORS_PATH.read_text(encoding="utf-8"))
     return window + margin
 
 
@@ -109,16 +97,9 @@ def validate(cfg, floor, ceiling):
     if duration_s > longest_s:
         raise ValueError(f"flight_plan.duration_s={duration_s} is longer than the wingman's encoder recording allows "
                          f"({longest_s} s)")
-    ControlCore(cfg["vehicle"], cfg["flight_plan"])
-    read_startup(cfg["vehicle"])
-    read_fuses(cfg["vehicle"])
+    check_configuration(cfg["vehicle"], cfg["flight_plan"], floor, ceiling)
     check_startup_fits_recording(cfg["vehicle"], longest_arming_ms())
-    motor = cfg["vehicle"]["motor"]
-    assert_dshot_range(motor["throttle_min"], motor["throttle_max"], floor, ceiling)
-    telemetry = cfg["vehicle"]["telemetry"]
-    if telemetry["sample_every"] < 1 or telemetry["preallocate_bytes"] < 0:
-        raise ValueError("vehicle.telemetry: sample_every must be >= 1 and preallocate_bytes >= 0")
-    sink = check_telemetry_sink(cfg["vehicle"])
+    sink = cfg["vehicle"]["telemetry"]["sink"]
     if sink != SINK_SD:
         raise ValueError(f'vehicle.telemetry.sink is "{sink}": a bench run pulls log.bin from the SD card, '
                          f'so it needs "{SINK_SD}"')
@@ -128,7 +109,7 @@ def validate(cfg, floor, ceiling):
 def main():
     try:
         cfg = load_config()
-        validate(cfg, *dshot_limits())
+        validate(cfg, *deploy.driver_throttle_limits())
     except (ValueError, KeyError, OSError) as e:
         kind = "missing key" if isinstance(e, KeyError) else type(e).__name__
         print(f"ERROR: configuration refused ({kind}): {e}")

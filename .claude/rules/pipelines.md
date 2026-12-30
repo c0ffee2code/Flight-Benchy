@@ -1,12 +1,13 @@
 ---
 paths:
-  - "pipelines/**"
+  - "bench/flight-runner/**"
+  - "bench/flight-analyser/**"
   - "tests/**"
 ---
 
 # Rules of the PC pipelines
 
-## Running a flight (`pipelines/flight-runner/`)
+## Running a flight (`bench/flight-runner/`)
 
 The DShot test bench (`dependencies/DShot`, its `scripts/run_session.py`) is the reference for how a run is done.
 
@@ -25,7 +26,7 @@ The DShot test bench (`dependencies/DShot`, its `scripts/run_session.py`) is the
 - **`run.py`'s stdout is one JSON line**: the result for the calling skill. All progress goes to stderr.
 - Every failure is reported, with its stage. A step that fails quietly (exit 0, nothing pulled) is a bug.
 
-## Analysing a flight (`pipelines/flight-analyser/`)
+## Analysing a flight (`bench/flight-analyser/`)
 
 - **Stage order is sequencing only, never a data dependency.** Each stage reads `log.csv` and the config through the shared
   loaders (`flight_data_loader.py`, `configuration_loader.py`, which reads the three configuration files of the run folder). A quantity two stages need belongs in a loader. No stage

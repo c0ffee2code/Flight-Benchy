@@ -1,10 +1,10 @@
 ---
 paths:
   - "flight_controller/src/**/*.py"
-  - "bench/**/*.py"
+  - "bench/recorder/**/*.py"
   - "tools/**/*.py"
-  - "pipelines/flight-runner/scripts/preflight_sweep.py"
-  - "pipelines/flight-runner/scripts/motor_check.py"
+  - "bench/flight-runner/scripts/preflight_sweep.py"
+  - "flight_controller/tools/motor_check.py"
 ---
 
 # Naming and style of the MicroPython code

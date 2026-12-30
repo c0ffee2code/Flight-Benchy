@@ -15,5 +15,7 @@ import pytest
 def cfg():
     """The project's three configuration files, keyed by file name without extension."""
     root = Path(__file__).parent.parent
-    return {name: json.loads((root / (name + ".json")).read_text(encoding="utf-8"))
-            for name in ("vehicle", "flight_plan", "bench")}
+    paths = {"vehicle": root / "flight_controller" / "config" / "vehicle.json",
+             "flight_plan": root / "flight_controller" / "config" / "flight_plan.json",
+             "bench": root / "bench" / "bench.json"}
+    return {name: json.loads(path.read_text(encoding="utf-8")) for name, path in paths.items()}

@@ -1,10 +1,8 @@
 """
 Motor check -- arms all four motors, then spins each one alone and reports its eRPM.
 
-Confirms that every ESC answers with a real eRPM after wiring changes. Which
-lever end each motor pushes down is checked from the encoder by the preflight
-sweep (preflight_sweep.py / preflight_check.py).
-Run via:  python pipelines/flight-runner/scripts/pico_run.py pipelines/flight-runner/scripts/motor_check.py
+Confirms that every ESC answers with a real eRPM after wiring changes.
+Run via:  python flight_controller/tools/pico_run.py flight_controller/tools/motor_check.py
 Needs the motor driver deployed (deploy.py --full). Prints facts only.
 """
 from micropython import const

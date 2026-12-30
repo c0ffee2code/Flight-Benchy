@@ -13,8 +13,8 @@ consumer, plus what the bench keeps for itself.
 - **Sign helpers**: `ControlCore.imu_roll` and `gyro_rate` through the same module, so the preflight check and the
   analysis judge raw IMU values exactly as the controller sees them.
 - **Configuration validators** through the same module; the PC checks a configuration before it reaches the Pico.
-- **Configuration schemas**: `vehicle.json` and `flight_plan.json`. The bench writes instances; it defines no keys of
-  the vehicle's.
+- **Configuration**: `vehicle.json` and `flight_plan.json`, in the vehicle's `config/`. A bench run uses them as they are;
+  the bench defines no keys of the vehicle's.
 - **Recorded log**: a bench run needs `telemetry.sink` `sd`, because it pulls `log.bin` from the card; `check_config.py`
   refuses `none`.
 - **Start line**: GPIO 15 high from just before arming until the motors are stopped, and the `line_high_ticks_ms` fact,
@@ -23,9 +23,8 @@ consumer, plus what the bench keeps for itself.
   the vehicle only reports.
 - **Run folder**: `vehicle.json`, `flight_plan.json`, `log.tmp` or `log.bin`, `meta.txt`, and `crash.log` after a
   failure, in a folder named by the bench.
-- **Deploy list**: the files the flight Pico needs. Today the list is in the bench's `pipelines/flight-runner/scripts/deploy.py`,
-  which takes the vehicle's source from `flight_controller/src/` and the drivers from the root `dependencies/`. Owning
-  the list and the drivers moves to the vehicle at extraction (`flight_controller/SPEC.md`, section 7).
+- **Deploy tool**: `flight_controller/tools/deploy.py` knows the files the flight Pico needs and uploads them. The bench
+  imports it, and provides the drivers in the root `dependencies/` (`flight_controller/SPEC.md`, section 7).
 - **Self-contained tests**: the vehicle's tests pass on their own; the bench does not run them on the vehicle's behalf,
   except as a gate before a flight.
 
@@ -34,16 +33,16 @@ deliberately and reads the vehicle's changelog first.
 
 ## What the bench owns
 
-- `bench.json`: the start angle, and the encoder's centre, sign and sampling rate.
-- `specification.json`: the acceptance thresholds, read by the analyser only. The vehicle never sees it.
+- `bench/bench.json`: the start angle, and the encoder's centre, sign and sampling rate.
+- `bench/specification.json`: the acceptance thresholds, read by the analyser only. The vehicle never sees it.
 - The encoder recorder on the wingman, and the AS5600 driver.
 - The preflight sweep and its check.
-- The runner (`pipelines/flight-runner/`): session naming, validation, deploy, preflight, flight, pull, encoder merge.
-- The analyser (`pipelines/flight-analyser/`).
+- The runner (`bench/flight-runner/`): session naming, validation, deploy, preflight, flight, pull, encoder merge.
+- The analyser (`bench/flight-analyser/`).
 - The flight data and the decision records about the bench.
 
 The bench never edits a file inside the vehicle's folder as part of a run, and never imports vehicle source other than
-through the PC module (`pipelines/flight-runner/scripts/vehicle_path.py` puts the vehicle's folder on the path).
+through the PC module and the deploy tool (`bench/flight-runner/scripts/vehicle_path.py` puts both on the path).
 
 ## No legacy form
 

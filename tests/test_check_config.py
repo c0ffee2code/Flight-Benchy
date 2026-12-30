@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "pipelines" / "flight-runner" / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bench" / "flight-runner" / "scripts"))
 
 import check_config  # noqa: E402
 
@@ -20,29 +20,29 @@ def fitting(cfg, base, low, high, output_limit):
 
 
 def test_driver_limits_are_read_from_the_driver_source():
-    floor, ceiling = check_config.dshot_limits()
+    floor, ceiling = check_config.deploy.driver_throttle_limits()
     assert 0 < floor < ceiling
 
 
 def test_config_inside_driver_range_passes(cfg):
-    floor, ceiling = check_config.dshot_limits()
+    floor, ceiling = check_config.deploy.driver_throttle_limits()
     check_config.validate(fitting(cfg, 200, floor, ceiling, 100), floor, ceiling)
 
 
 def test_throttle_max_above_ceiling_is_refused(cfg):
-    floor, ceiling = check_config.dshot_limits()
+    floor, ceiling = check_config.deploy.driver_throttle_limits()
     with pytest.raises(ValueError, match="throttle_max"):
         check_config.validate(fitting(cfg, 200, floor, ceiling + 1, 100), floor, ceiling)
 
 
 def test_output_limit_beyond_range_is_refused(cfg):
-    floor, ceiling = check_config.dshot_limits()
+    floor, ceiling = check_config.deploy.driver_throttle_limits()
     with pytest.raises(ValueError, match="output_limit"):
         check_config.validate(fitting(cfg, 200, floor, ceiling, 400), floor, ceiling)
 
 
 def test_bench_run_without_a_recorded_log_is_refused(cfg):
-    floor, ceiling = check_config.dshot_limits()
+    floor, ceiling = check_config.deploy.driver_throttle_limits()
     cfg = fitting(cfg, 200, floor, ceiling, 100)
     cfg["vehicle"]["telemetry"]["sink"] = "none"
     with pytest.raises(ValueError, match="log.bin from the SD card"):
@@ -54,7 +54,7 @@ def test_current_config_passes(cfg):
 
 
 def test_missing_encoder_key_is_refused(cfg):
-    floor, ceiling = check_config.dshot_limits()
+    floor, ceiling = check_config.deploy.driver_throttle_limits()
     cfg = fitting(cfg, 200, floor, ceiling, 100)
     del cfg["bench"]["encoder"]["sample_hz"]
     with pytest.raises(KeyError, match="sample_hz"):
@@ -68,7 +68,7 @@ def test_missing_bench_encoder_key_is_refused_by_the_check(cfg):
         check_config.validate_bench(cfg)
 
 
-def test_load_config_reads_the_three_files_of_the_project_root(cfg):
+def test_load_config_reads_the_vehicles_and_the_benchs_files(cfg):
     assert check_config.load_config() == cfg
 
 
@@ -83,11 +83,11 @@ def test_imu_invert_is_read_from_the_vehicle(cfg):
     cfg = copy.deepcopy(cfg)
     del cfg["vehicle"]["sensor_orientation"]
     with pytest.raises(KeyError, match="sensor_orientation"):
-        check_config.ControlCore(cfg["vehicle"], cfg["flight_plan"])
+        check_config.check_configuration(cfg["vehicle"], cfg["flight_plan"], *check_config.deploy.driver_throttle_limits())
 
 
 def test_flight_longer_than_the_encoder_recording_is_refused(cfg):
-    floor, ceiling = check_config.dshot_limits()
+    floor, ceiling = check_config.deploy.driver_throttle_limits()
     cfg = fitting(cfg, 200, floor, ceiling, 100)
     cfg["flight_plan"]["duration_s"] = check_config.encoder_stream.MAX_RECORD_S
     with pytest.raises(ValueError, match="encoder recording"):
@@ -95,7 +95,7 @@ def test_flight_longer_than_the_encoder_recording_is_refused(cfg):
 
 
 def test_missing_duration_is_refused(cfg):
-    floor, ceiling = check_config.dshot_limits()
+    floor, ceiling = check_config.deploy.driver_throttle_limits()
     cfg = fitting(cfg, 200, floor, ceiling, 100)
     cfg["flight_plan"]["duration_s"] = None
     with pytest.raises(ValueError, match="duration_s"):
@@ -103,7 +103,7 @@ def test_missing_duration_is_refused(cfg):
 
 
 def test_a_startup_ramp_that_never_advances_is_refused(cfg):
-    floor, ceiling = check_config.dshot_limits()
+    floor, ceiling = check_config.deploy.driver_throttle_limits()
     bad = fitting(cfg, 200, floor, ceiling, 100)
     bad["vehicle"]["startup"]["ramp_step"] = 0
     with pytest.raises(ValueError, match="ramp_step"):
@@ -111,7 +111,7 @@ def test_a_startup_ramp_that_never_advances_is_refused(cfg):
 
 
 def test_a_fuse_limit_that_is_not_positive_is_refused(cfg):
-    floor, ceiling = check_config.dshot_limits()
+    floor, ceiling = check_config.deploy.driver_throttle_limits()
     bad = fitting(cfg, 200, floor, ceiling, 100)
     bad["vehicle"]["fuses"]["grv_stale_ms"] = 0
     with pytest.raises(ValueError, match="grv_stale_ms"):
@@ -123,7 +123,7 @@ def test_longest_arming_is_read_from_the_driver_and_the_vehicle():
 
 
 def test_a_startup_that_outlasts_the_recording_allowance_is_refused(cfg):
-    floor, ceiling = check_config.dshot_limits()
+    floor, ceiling = check_config.deploy.driver_throttle_limits()
     bad = fitting(cfg, 200, floor, ceiling, 100)
     bad["vehicle"]["startup"]["settle_ms"] = check_config.encoder_stream.LINE_HIGH_OVERHEAD_S * 1000
     with pytest.raises(ValueError, match="vehicle.startup"):

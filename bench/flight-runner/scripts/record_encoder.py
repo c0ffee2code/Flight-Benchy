@@ -2,7 +2,7 @@
 record_encoder.py -- record the lever's AS5600 encoder on the wingman for one run.
 
 Run from project root:
-  python pipelines/flight-runner/scripts/record_encoder.py --out <file> --max-record-s <s> [--wait-s <s>] [--no-upload]
+  python bench/flight-runner/scripts/record_encoder.py --out <file> --max-record-s <s> [--wait-s <s>] [--no-upload]
 
 The wingman (the bench's second Pico 2, found by its unique ID through the DShot bench's wingman_board.py, never by
 COM number) runs bench/recorder/encoder_recorder.py: it waits for the flight Pico's start line, samples the encoder
@@ -22,15 +22,14 @@ import serial
 
 ROOT = Path(__file__).resolve().parents[3]
 WINGMAN_TOOLS = ROOT / "dependencies" / "DShot" / "tests" / "bench" / "wingman" / "tools"
-START_LINE_DIR = ROOT / "dependencies" / "DShot" / "tests" / "bench" / "wingman" / "main_pico"
 sys.path.insert(0, str(WINGMAN_TOOLS))
-sys.path.insert(0, str(START_LINE_DIR))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import encoder_stream  # noqa: E402
-import start_line  # noqa: E402  (START_PIN only; make() is the flight Pico's)
+import vehicle_path  # noqa: E402,F401  (makes the vehicle's `pc` package importable)
 import wingman_board  # noqa: E402
+from pc import START_LINE_PIN  # noqa: E402
 
-BENCH_PATH = ROOT / "bench.json"
+BENCH_PATH = ROOT / "bench" / "bench.json"
 
 # The AS5600 on the wingman: I2C bus 0
 WINGMAN_ENCODER_SDA = 0
@@ -51,7 +50,7 @@ RECORDING_MARKER = "Recording"
 
 def board_code(period_us, wait_s, max_record_s):
     return ("import encoder_recorder; encoder_recorder.run(sda=%d, scl=%d, sync_pin=%d, period_us=%d, wait_ms=%d, max_record_ms=%d)"
-            % (WINGMAN_ENCODER_SDA, WINGMAN_ENCODER_SCL, start_line.START_PIN, period_us, wait_s * 1000, max_record_s * 1000))
+            % (WINGMAN_ENCODER_SDA, WINGMAN_ENCODER_SCL, START_LINE_PIN, period_us, wait_s * 1000, max_record_s * 1000))
 
 
 def stream_lines(port, code, deadline_s, out_path):

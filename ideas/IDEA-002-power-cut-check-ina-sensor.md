@@ -2,7 +2,7 @@
 
 ## Background
 
-The current `power-cut` check in `pipelines/flight-analyser/scripts/gate.py` uses a
+The current `power-cut` check in `bench/flight-analyser/scripts/gate.py` uses a
 heuristic: flat encoder + active motor differential + setpoint never reached = power cut.
 
 This produces false positives when a working controller fails to reach a non-zero setpoint

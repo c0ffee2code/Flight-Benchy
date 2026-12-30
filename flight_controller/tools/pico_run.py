@@ -1,8 +1,7 @@
 """
 pico_run.py -- hard-reset the Pico, then run one script on it with mpremote run.
 
-Run from project root:
-  python pipelines/flight-runner/scripts/pico_run.py <script.py>
+  python flight_controller/tools/pico_run.py <script.py>
 
 Every script that arms the motors needs a fresh interpreter: in one reused from
 an earlier `mpremote run`, every bidirectional DShot capture reads zero and

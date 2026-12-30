@@ -52,10 +52,10 @@ violations with clear messages. Two severity levels:
 - **WARN:** constraint that makes a KPI unlikely but not impossible (feedforward lead
   large relative to outer period, tolerance band near the IMU-ENC floor).
 
-The deploy pipeline (`pipelines/flight-runner/scripts/deploy.py`) is a natural integration
+The deploy pipeline (`flight_controller/tools/deploy.py`) is a natural integration
 point: validate before uploading to the Pico so config errors are caught on the PC.
 
-The analysis pipeline (`pipelines/flight-analyser/run.py`) could run the same validator
+The analysis pipeline (`bench/flight-analyser/run.py`) could run the same validator
 on the run folder's config before producing a verdict, so structurally-impossible KPI
 failures are flagged as config issues, not controller failures.
 

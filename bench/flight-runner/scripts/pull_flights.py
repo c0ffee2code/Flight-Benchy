@@ -2,7 +2,7 @@
 pull_flights.py — move new flight runs from Pico SD card to test_runs/flights/
 
 Run from project root:
-  python pipelines/flight-runner/scripts/pull_flights.py [--session NAME] [--erase]
+  python bench/flight-runner/scripts/pull_flights.py [--session NAME] [--erase]
 
 Pulls all new runs from the SD card and deletes them from the card after
 a successful byte-exact transfer. No confirmation prompt. A run counts as
@@ -10,7 +10,7 @@ pulled once its local folder has log.csv (run.py creates the folder with
 session.json before the flight).
 
 The run folder on the SD card holds the vehicle's files (vehicle.json, flight_plan.json), the log and meta.txt;
-the PC adds bench.json and specification.json from the project root, copied raw.
+the PC adds bench.json and specification.json from bench/, copied raw.
 
 The flight Pico has no encoder: when the session folder holds the wingman's
 recording (encoder_stream.txt, written by run.py), ENC_ROLL is merged into
@@ -90,7 +90,8 @@ LOCAL_DIR  = Path("test_runs/flights")
 REQUIRED_FILES = ('vehicle.json', 'flight_plan.json', 'log.bin')
 OPTIONAL_FILES = ('meta.txt', 'crash.log')   # meta.txt: device facts; crash.log: only after a failure
 MANIFEST_FILE  = 'session.json'
-BENCH_FILES    = ('bench.json', 'specification.json')   # placed in the session folder by the PC, from the project root
+BENCH_DIR      = ROOT / 'bench'
+BENCH_FILES    = ('bench.json', 'specification.json')   # placed in the session folder by the PC, from BENCH_DIR
 
 # -- Pico-side SD mount boilerplate --------------------------------------------
 _SD_MOUNT = """\
@@ -276,14 +277,14 @@ def fold_device_meta(dest, meta_bytes):
 
 
 def place_bench_files(dest):
-    """Copy the bench's own files from the project root into the session folder, raw.
+    """Copy the bench's own files from bench/ into the session folder, raw.
 
     The flight Pico never holds them: the run folder on the SD card has the vehicle's files only. A file already
     in the folder stays, so a session pulled again by hand keeps the bench files it was recorded with.
     """
     for name in BENCH_FILES:
         if not (dest / name).exists():
-            shutil.copyfile(ROOT / name, dest / name)
+            shutil.copyfile(BENCH_DIR / name, dest / name)
 
 
 def merge_encoder(dest):

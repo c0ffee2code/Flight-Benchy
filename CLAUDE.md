@@ -18,11 +18,11 @@ This file holds conventions and pointers, not facts about the setup. Where every
 
 ## Development Environment
 
-- **Pico code** (`flight_controller/src/`, `bench/`, `tools/`, the Pico-side scripts in `pipelines/flight-runner/scripts/`):
+- **Pico code** (`flight_controller/src/`, `bench/recorder/`, `tools/`, the Pico-side scripts in `bench/flight-runner/scripts/`):
   MicroPython on the RP2350. `flight_controller/` is the vehicle, on its way to its own repository: `src/` is everything
-  that flies on the drone and `tests/` every test of it. Nothing in `src/`
+  that flies on the drone, `config/` its configuration, `tools/` loads and starts it, and `tests/` is every test of it. Nothing in `src/`
   reads the encoder or `bench.json`; its only bench hook is the start line output (DR-018).
-- **PC code** (`pipelines/`, `tests/`): CPython. Tests: `python -m pytest` (the pipelines' `tests/` and the vehicle's
+- **PC code** (`bench/flight-runner/`, `bench/flight-analyser/`, `tests/`): CPython. Tests: `python -m pytest` (the pipelines' `tests/` and the vehicle's
   `flight_controller/tests/`).
 - The flight Pico is on **COM7**; everything reaches it through `mpremote`. The wingman (second Pico, the encoder recorder)
   is found by its unique ID, never by COM number (`wingman_board.py` in the DShot bench).
@@ -48,7 +48,7 @@ This file holds conventions and pointers, not facts about the setup. Where every
 
 ## Analysing flight results
 
-- Run the analysis pipeline (`pipelines/flight-analyser/run.py`); the plots come first, and the owner reads them first.
+- Run the analysis pipeline (`bench/flight-analyser/run.py`); the plots come first, and the owner reads them first.
 - **Trust telemetry over perception** when the two disagree.
 - **No unrequested physical explanations.** Do not suggest mechanical causes (loose parts, frame state), power causes
   or IMU-state causes (tare, calibration drift) unless the owner raises them. Report what the telemetry shows; state
@@ -69,9 +69,9 @@ This file holds conventions and pointers, not facts about the setup. Where every
 
 Path-scoped rule files, loaded when a matching file is read or edited:
 
-- **Pico code** (`flight_controller/src/`, `bench/`, `tools/`, Pico-side runner scripts): `.claude/rules/pico-code-style.md`.
+- **Pico code** (`flight_controller/src/`, `bench/recorder/`, `tools/`, Pico-side runner scripts): `.claude/rules/pico-code-style.md`.
 - **Flight code** (`flight_controller/`, source and tests): `.claude/rules/flight-code.md` (motor safety, the control loop's budget, config, signs).
-- **PC pipelines and tests** (`pipelines/`, `tests/`): `.claude/rules/pipelines.md` (who judges, run flow, analysis
+- **PC pipelines and tests** (`bench/flight-runner/`, `bench/flight-analyser/`, `tests/`): `.claude/rules/pipelines.md` (who judges, run flow, analysis
   stage order).
 - **Decision records and ideas** (`decision/`, `ideas/`): `.claude/rules/decision-records.md`.
 

@@ -1,4 +1,4 @@
-Run `python pipelines/flight-runner/scripts/deploy.py $ARGUMENTS` and report the result.
+Run `python flight_controller/tools/deploy.py $ARGUMENTS` and report the result.
 
 No flag: uploads `vehicle.json` + `flight_plan.json` only (use between tuning iterations).
 `--full`: uploads the configuration files + all source files (use after source code changes) and removes stale files of earlier layouts (`main.py`, `ui.py`, ...).

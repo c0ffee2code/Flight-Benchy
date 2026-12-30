@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "pipelines" / "flight-runner" / "scripts"))
+sys.path.insert(0, str(ROOT / "bench" / "flight-runner" / "scripts"))
 
 import pull_flights  # noqa: E402
 from pc import FIELD_NAMES, RECORD_FMT  # noqa: E402  (put on sys.path by pull_flights)

@@ -2,10 +2,10 @@
 preflight_check.py -- judge the preflight sweep: does each motor push its own end, does the IMU follow the encoder?
 
 Run from project root:
-  python pipelines/flight-runner/scripts/preflight_check.py <session folder>
+  python bench/flight-runner/scripts/preflight_check.py <session folder>
 
 Reads, from the session folder: preflight_sweep.log (the flight Pico's console from preflight_sweep.py) and
-preflight_encoder_stream.txt (the wingman's recording, record_encoder.py); and the configuration files (vehicle.json, flight_plan.json, bench.json) from the project root.
+preflight_encoder_stream.txt (the wingman's recording, record_encoder.py); and the configuration files (vehicle.json, flight_plan.json, bench.json) as check_config.py loads them.
 Writes preflight.json, preflight_imu.csv and preflight_encoder.csv into the folder. Exit 0 when no check failed.
 
 The IMU is converted to angle and rate by the flight controller's own ControlCore, so the sweep is judged on exactly
@@ -28,7 +28,7 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "pipelines" / "flight-analyser" / "scripts"))
+sys.path.insert(0, str(ROOT / "bench" / "flight-analyser" / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import bench_contracts  # noqa: E402

@@ -7,7 +7,7 @@ FORBIDDEN = ('["bench"]', "bench.json", "specification.json", "config.json", "as
 
 
 # The PC package runs without hardware and reaches nothing outside this folder
-FORBIDDEN_IN_PC = ("machine", "micropython", "dependencies", "pipelines", "gcr_decode")
+FORBIDDEN_IN_PC = ("machine", "micropython", "dependencies", "flight-runner", "flight-analyser", "gcr_decode")
 
 
 def assert_absent(folder, words):

@@ -27,7 +27,7 @@ Metric groups in diagnose.json:
   windup            -- ang/rate windup event counts and thresholds (whole-run)
 
 Run from project root:
-  python pipelines/flight-analyser/scripts/diagnose.py test_runs/flights/<flight_id>
+  python bench/flight-analyser/scripts/diagnose.py test_runs/flights/<flight_id>
 """
 
 

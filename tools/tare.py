@@ -35,7 +35,7 @@ Output CSVs (on Pico flash):
   /data/tare_after.csv   — post-tare IMU roll
 
 The encoder is not on this Pico: it is bench equipment on the wingman. Whether the tared IMU agrees with
-the encoder is checked by the next preflight sweep (pipelines/flight-runner/preflight.py).
+the encoder is checked by the next preflight sweep (bench/flight-runner/preflight.py).
 
 References:
   - specification/BNO080-BNO085-Tare-Function-Usage-Guide.pdf

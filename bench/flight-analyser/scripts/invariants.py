@@ -10,7 +10,7 @@ Exit 0 if no hard FAIL; exit 1 if any hard FAIL.
 Writes analysis/invariants.json.
 
 Run from project root:
-  python pipelines/flight-analyser/scripts/invariants.py test_runs/flights/<flight_id>
+  python bench/flight-analyser/scripts/invariants.py test_runs/flights/<flight_id>
 """
 
 import json

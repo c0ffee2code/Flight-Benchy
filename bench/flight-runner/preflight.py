@@ -1,7 +1,7 @@
 """
 preflight.py -- the preflight sweep on its own, outside a flight: after a reassembly, or to put the lever at the start.
 
-  python pipelines/flight-runner/preflight.py
+  python bench/flight-runner/preflight.py
 
 Each motor in turn pushes its lever end down while the wingman records the encoder; the PC then checks that every
 motor pushes its own end, that the IMU follows the encoder, and that the lever ends at the start position (the same

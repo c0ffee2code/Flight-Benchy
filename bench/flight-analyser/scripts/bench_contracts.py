@@ -2,7 +2,7 @@
 Bench contracts shared by the flight analysis and the preflight sweep check.
 
 The IMU on the vehicle and the encoder on the bench measure the same lever angle. These functions state how they must
-agree, so that the preflight sweep (pipelines/flight-runner/scripts/preflight_check.py), which runs before every
+agree, so that the preflight sweep (bench/flight-runner/scripts/preflight_check.py), which runs before every
 flight, and the invariants stage, which runs after it, judge with the same numbers.
 
 All inputs are numpy arrays in encoder convention (positive = M1 end lower): imu_roll and enc_roll in degrees, gyro_x

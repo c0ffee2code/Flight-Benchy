@@ -23,7 +23,8 @@ the source.
 ## 2. Scope and non-goals
 
 In scope: everything that runs on the flight Pico, the PC-side helpers that read what the vehicle writes
-(`pc/`, section 6), the vehicle's tests, its configuration schemas, and the list of files to deploy (section 7).
+(`pc/`, section 6), the vehicle's tests, its configuration and the schemas of it (section 5), and the tools that load and
+start it (`tools/`, section 7).
 
 Not in scope, and never imported or read by the vehicle:
 
@@ -42,10 +43,13 @@ The vehicle's one hook for a bench is the start line output (section 6).
   the X-quad mixer (`mixer.py`), the control core (`control.py`), the fuses (`fuses.py`), the motor start-up (`startup.py`) and the telemetry
   record's definition (`record_format.py`), and is unit-tested on the PC.
 - `src/flight.py` is the entry point, started from outside (today by the PC through `mpremote`). `src/motors.py` builds,
-  arms and stops the motors. `src/telemetry/` holds the recorder and the SD card driver.
+  arms and stops the motors, on the Core 1 loop in `src/core1_runner.py`. `src/start_line.py` is the start line output. `src/telemetry/` holds the recorder and the SD card driver.
 - `src/board.py` holds the IMU's I2C bus, pins and address; `src/imu.py` brings the IMU up; `src/core/attitude.py` turns a
   quaternion into roll, pitch and yaw and holds the IMU's mounting; `src/imu_axes_check.py` is a readout of the raw three-axis IMU for checking the
   mounting (no motors, no SD card).
+- `config/` holds the vehicle's configuration, the two files that are uploaded with the code (section 5).
+- `tools/` holds what a PC does to the vehicle on its own, with no bench: `deploy.py` (check the configuration, upload,
+  reset), `pico_run.py` (reset, then run one script) and `motor_check.py`, which `pico_run.py` runs on the Pico.
 - `tests/` holds every test of the vehicle: plain pytest, PC only.
 - `pc/` holds what a PC-side consumer imports (section 6): CPython only, never deployed. It is hardware-free, never
   imports `src/` modules that need hardware, and is the one place that puts `src/` on a consumer's path.
@@ -148,7 +152,9 @@ These hold for every change; they are the flight-code rules (`.claude/rules/flig
 
 ## 5. Configuration contract
 
-The vehicle owns two configuration schemas and their validators. A consumer writes instances; it does not define keys.
+The vehicle owns two configuration files, `config/vehicle.json` and `config/flight_plan.json`, with their schemas and
+validators. They describe this drone and what it is asked to do. A consumer may change their values; it does not define
+keys.
 
 - **`vehicle.json`** (the vehicle itself): `loops` (angle: frequency, IMU report, and PID gains, iterm limit and output
   limit for `roll` and `pitch`; rate: the same for `roll`, `pitch` and `yaw`; the rate frequency a whole multiple of
@@ -174,6 +180,8 @@ Rules:
   never re-serialises them and never copies a file it does not own.
 - Angle convention: every angle and rate in configuration and telemetry is in the body's axes (section 3), except the
   raw quaternion in telemetry, which is in the IMU's axes.
+- `tools/deploy.py` runs the whole check (`check_configuration` in `pc/`) before it uploads anything, with the throttle
+  limits read from the source of the motor driver it uploads.
 - Validation: the pure checking functions in `core/` (motor range, driver range, loop ratio and telemetry sink in
   `control.py`, `read_startup` in `startup.py`, `read_fuses` in `fuses.py`) are the schema's executable part. A change
   to a schema is a change to them in the same commit.
@@ -188,8 +196,9 @@ version number, changelog or compatibility path; a change only keeps its paired 
 | Telemetry record | Little-endian binary: one unsigned 32-bit tick (ms), thirty-three 32-bit floats, four unsigned 16-bit, six unsigned 32-bit. 168 bytes. Fields, frames and units are listed in `src/core/record_format.py`: the raw quaternion (IMU axes), body rates, roll and pitch angle errors and angle-loop terms, rate setpoints, the three rate loops' terms and outputs, throttles M1-M4, cycle times (us), four raw DShot captures. | Defined once, in `src/core/record_format.py`, which the recorder and the decoder both import. A change to the layout changes that module, the recorder's packing call and the round-trip test in the same commit |
 | PC decoder | A consumer puts this folder on its path and imports `pc`. `decode_records` turns the bytes of `log.bin` into one tuple per whole record, in `FIELD_NAMES` order; a trailing partial record is ignored. `pc` also gives `FIELD_NAMES`, `RECORD_FMT` and `RECORD_SIZE`. Current state: the DShot captures are returned raw and the consumer converts them to eRPM, because that needs the DShot driver's reply decoder, which is not inside this folder yet (section 7). | The record format. |
 | IMU conversions | `ControlCore.attitude` and `ControlCore.body_rates`, exposed to the PC through `pc/`, so a consumer judges raw IMU values exactly as the controller sees them. | The consumer's preflight check. |
-| Configuration validators | The motor-range, driver-range, loop-ratio and telemetry-sink checks (with the sink names `SINK_SD`, `SINK_NONE`), `read_startup`, `read_fuses`, and `startup_duration_ms` (how long the start-up after arming takes), exposed through `pc/`. | The schemas (section 5). |
-| Start line | GPIO 15 output: high from just before arming until the motors are stopped. The run records `line_high_ticks_ms`, the millisecond tick at which the line was raised. | The consumer's encoder recording. |
+| Configuration validators | The motor-range, driver-range, loop-ratio and telemetry-sink checks (with the sink names `SINK_SD`, `SINK_NONE`), `read_startup`, `read_fuses`, and `startup_duration_ms` (how long the start-up after arming takes), exposed through `pc/`; `check_configuration`, all of them in one call; `source_constant`, which reads a limit from the source of a module the PC cannot import. | The schemas (section 5). |
+| Deploy tool | `tools/deploy.py`, run or imported: `deploy(full, session)`, `hard_reset()`, `source_uploads()` and `config_uploads()` (what goes to the Pico, and from where), `COM_PORT`. | The files under `src/`: a new module goes on its list. |
+| Start line | GPIO 15 output: high from just before arming until the motors are stopped. The run records `line_high_ticks_ms`, the millisecond tick at which the line was raised. The pin is `START_LINE_PIN` in `pc/`. | The consumer's encoder recording. |
 | Outcome | One console line `Outcome: completed` or `Outcome: aborted: <reason>`, followed by `key: value` fact lines, inside a summary block. A clean run exits normally; an abort exits non-zero. | The consumer's run report. |
 | `meta.txt` | Only with `telemetry.sink` `sd`. In the run folder: `outcome=...` then one `key=value` line per fact (`line_high_ticks_ms`, `arm_ms`, `schedule_behind_count`). | The consumer's puller. |
 | Run folder | Only with `telemetry.sink` `sd`: `<root>/<session name>/` on the SD card holding `vehicle.json`, `flight_plan.json`, `log.tmp` or `log.bin`, `meta.txt`, and `crash.log` after a failure. The session name is the consumer's, put on the Pico before the run. | The consumer's puller. |
@@ -198,25 +207,21 @@ version number, changelog or compatibility path; a change only keeps its paired 
 
 ## 7. Dependencies
 
-The vehicle's tests pass without any of these (section 8). Its deployment does not: the flight Pico is loaded with the
-drivers from the repository's root `dependencies/` folder, which the vehicle shares with the bench. The drivers are git
-submodules there, and no `deploy_manifest.json` exists. The list of files to upload is in the bench's deploy step
-(`pipelines/flight-runner/scripts/deploy.py`): the vehicle's source from `src/`, and the drivers below from the root.
+The vehicle deploys itself: `tools/deploy.py` holds the list of files the Pico needs, the vehicle's own and the
+drivers'. The drivers themselves are not in the vehicle. The folder that holds the vehicle's folder provides them under
+`dependencies/`, shared with whatever else uses them there (today the bench). The vehicle's tests need none of them
+(section 8).
 
 The drivers the flight program uses:
 
 - BNO085 IMU driver (`bno08x`, `i2c`), from `dependencies/BNO085`.
-- DShot driver (`dshot_pio`, `motor_group`, and the rest of the driver), from `dependencies/DShot/driver`, and the pieces
-  of the DShot test bench that the flight program imports at run time (`core1_runner`, `start_line`), from
-  `dependencies/DShot/tests/bench`.
-- PCF8523 real-time clock driver, in `dependencies/PCF8523`: not uploaded by the deploy step today, and unused by a
-  flight. It is meant for on-board session naming (IDEA-011).
+- DShot driver (`dshot_pio`, `motor_group`, and the rest of the driver), from `dependencies/DShot/driver`. Which core
+  runs the command loop is the application's choice, so the loop is the vehicle's own (`src/core1_runner.py`); nothing
+  comes from the DShot repository's test bench.
+- PCF8523 real-time clock driver, in `dependencies/PCF8523`: not uploaded, and unused by a flight. It is meant for
+  on-board session naming (IDEA-011).
 - The SD card driver is part of `src/telemetry/`.
 - The AS5600 driver (`dependencies/AS5600`) is not the vehicle's: it belongs to the bench.
-
-Extraction still needs these: the drivers become submodules of the vehicle's repository; the deploy list moves into the
-vehicle, as a manifest or as its own deploy step; and the bench's submodule entries for the drivers are removed once the
-bench consumes the vehicle (section 9).
 
 ## 8. Self-containment rule
 
@@ -234,22 +239,23 @@ The folder is to become its own repository, with the bench consuming it as a sub
   tests today, so the old `tests/` paths have to be named file by file, not as a folder. Do not use `git subtree split`: it follows one path name and loses the history of
   files that were renamed into it.
 - After the filter, the folder's contents become the repository root; check that the self-containment rule holds there.
-- Drivers move in as submodules of the new repository; the bench's submodule entries that pointed at them are removed
-  once the bench consumes the vehicle.
+- The drivers stay with the consumer, in `dependencies/` next to the vehicle's folder (section 7). Whether the vehicle's
+  repository also pins the versions it was tested with is open (section 10).
+- The configuration files moved into this folder from the project root, and the tools from the bench's runner
+  (`pipelines/flight-runner/scripts/`): their old paths are to be named too.
 - Run the tests in the extracted clone before the extraction is declared done.
 
 ## 10. Open questions
 
 Not settled by the code as it stands:
 
-- **Placeholders.** The root `vehicle.json` holds the frame's IMU mounting as checked by hand for the rotation vector and
+- **Placeholders.** `config/vehicle.json` holds the frame's IMU mounting as checked by hand for the rotation vector and
   the gyroscope (axes and signs, not angles), and the motor positions and spin directions as seen by spinning each motor
   alone. The gains and the base throttle are placeholders, unchecked on hardware. `tests/fixtures/vehicle.json` is the
   tests' own configuration: its IMU mounting and motor order are not the frame's.
 - **Arming and the closed-loop start-up** (section 1, IDEA-011), which also wait on the choice of control link.
-- **Imports from the DShot test bench.** The flight program imports `core1_runner` and `start_line`, which live in the
-  DShot test bench submodule, not in the DShot driver. Whether they move into the vehicle's `src/` or stay a
-  dependency is open.
+- **Driver versions.** Nothing in this folder says which versions of the drivers the vehicle was tested with; today the
+  consumer's submodules do.
 - **Loop allocation.** The flight loop hands the throttle tuple from `ControlCore.step()` to the motor group as it is,
   without building a list. The loop still allocates: `step()` returns a new tuple, the driver's `set_all_throttles`
   builds a checked list on every call, and MicroPython boxes every float result on the heap. Removing the first two

@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "pipelines" / "flight-runner" / "scripts"))
+sys.path.insert(0, str(ROOT / "bench" / "flight-runner" / "scripts"))
 
 import encoder_stream  # noqa: E402
 

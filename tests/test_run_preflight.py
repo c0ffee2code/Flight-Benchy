@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).parent.parent / "pipelines" / "flight-runner"))
+sys.path.insert(0, str(Path(__file__).parent.parent / "bench" / "flight-runner"))
 
 import run  # noqa: E402
 

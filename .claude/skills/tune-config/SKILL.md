@@ -105,7 +105,7 @@ This is the engineering loop the skill enforces: *propose a tighter bar → prov
 Two Python scripts do the mechanical work. The parent calls them via Bash and parses their
 stdout as JSON. Context stays clean — script progress goes to stderr only.
 
-- **`flight-runner`** (`python pipelines/flight-runner/run.py`) — at each iteration,
+- **`flight-runner`** (`python bench/flight-runner/run.py`) — at each iteration,
   executes the whole pipeline: tests → check_config → name session → deploy → reset → run →
   pull → analyse (it calls flight-analyser itself). Stdout JSON: `completed` (with run_id and
   `analysis`, the analyser's own result) or `failed` (with stage, run_id if assigned,
@@ -113,7 +113,7 @@ stdout as JSON. Context stays clean — script progress goes to stderr only.
   flight fails with stage `run`; its facts are in `test_runs/flights/<run_id>/session.json`
   and `run.log`.
 
-- **`flight-analyser`** (`python pipelines/flight-analyser/run.py <run_id>`) — the analysis
+- **`flight-analyser`** (`python bench/flight-analyser/run.py <run_id>`) — the analysis
   pipeline: gate → plots → verdict → diagnose → report. Its JSON is `completed` (with run_id,
   summary_md_path, headline_kpis) or `failed` (with stage, partial_summary_path,
   error_summary). Run it directly only to re-analyse an existing run.
@@ -176,7 +176,7 @@ The agent presents the draft in chat, labeled `**Iteration N, pre-run review:**`
 On approval, the agent:
 
 1. Writes the iteration's pre-run fields to the session file — this must happen before the run starts. The file write is the enforcement mechanism for the predict-before-observing rule: predictions exist on disk before the result does.
-2. Runs `python pipelines/flight-runner/run.py` via Bash. Parses the last stdout line as JSON:
+2. Runs `python bench/flight-runner/run.py` via Bash. Parses the last stdout line as JSON:
    - **On `completed`:** `{status, run_id, analysis}`, where `analysis` is `{status, run_id, summary_md_path, headline_kpis}`.
    - **On `failed`:** `{status, stage, run_id, error_summary, rig_state}`, plus `analysis` (`{status, stage, partial_summary_path, error_summary}`) when stage is `analyse`. → Session enters Failed state; see below.
 3. The parent does not see mpremote output, pull logs, or script progress (all on stderr). Only the parsed JSON from each script reaches the parent's context.
