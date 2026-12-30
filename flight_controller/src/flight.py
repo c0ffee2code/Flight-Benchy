@@ -7,7 +7,7 @@ import sys
 from bno08x import BNO08X, SensorResetError
 from motor_group import MotorGroup
 from core.control import ControlCore, assert_dshot_range, check_telemetry_sink, SINK_SD
-from core.fuses import FuseReportStaleness, FuseControlDirection, read_fuses
+from core.fuses import FuseReportStaleness, read_fuses
 from core.startup import read_startup, ramp_throttles
 from recorder import TelemetryRecorder, SdSink, BlackholeSink
 from imu import bring_up_imu
@@ -129,11 +129,9 @@ def stabilize(core, group, runner, telemetry, imu, fuse_settings, duration_ms=No
     last_gyro_ts  = 0.0  # sentinel; first real gyro packet (sensor_ts_ms > 0) always looks new
 
     capture    = group.raw_telemetry  # latest raw capture per motor; decoded on the PC, not here
-    imu_stale_ms, grv_stale_ms, ctrl_dir_trip_ticks = fuse_settings
+    imu_stale_ms, grv_stale_ms = fuse_settings
     imu_stale  = FuseReportStaleness("IMU", imu_stale_ms, run_start_ms, utime.ticks_diff)
     grv_stale  = FuseReportStaleness("game rotation vector", grv_stale_ms, run_start_ms, utime.ticks_diff)
-    roll_dir   = FuseControlDirection("roll", core.roll_angle_pid.output_limit, ctrl_dir_trip_ticks)
-    pitch_dir  = FuseControlDirection("pitch", core.pitch_angle_pid.output_limit, ctrl_dir_trip_ticks)
 
     while True:
         if duration_ms is not None and utime.ticks_diff(utime.ticks_ms(), run_start_ms) >= duration_ms:
@@ -177,8 +175,6 @@ def stabilize(core, group, runner, telemetry, imu, fuse_settings, duration_ms=No
 
             motors.check_runner(runner)
             grv_stale.check(now_ms)
-            roll_dir.update(core.last_roll_rate_setpoint, abs(core.last_roll_error))
-            pitch_dir.update(core.last_pitch_rate_setpoint, abs(core.last_pitch_error))
 
 # =====================================================
 # Entry point

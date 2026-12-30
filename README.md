@@ -123,7 +123,7 @@ bench's `start_line.py` (GPIO 15) and `pipelines/flight-runner/scripts/record_en
   - Roll and pitch angle loops run on the game rotation vector. A feedforward term predicts the current angle from the measured report lag plus a fixed actuator lag (DR-006).
   - Roll, pitch and yaw rate loops run on the calibrated gyroscope; yaw has no angle loop. Loop rates come from `vehicle.loops.{angle|rate}.frequency_hz` (DR-008, DR-010).
   - The X-quad mix table (`vehicle.mixer.motors`) turns the three outputs into four throttles.
-- **Flight (`flight_controller/src/flight.py`).** The inner loop runs on IMU data delivery: no new gyro sample, no cycle. Fuses abort a run on IMU staleness, on a stale game rotation vector, and on a roll or pitch control direction that diverges under saturation; their limits, and the motor start-up before the loop opens, are in `vehicle.json`. The flight controller has no encoder: it reads only `vehicle.json` and `flight_plan.json` (DR-018).
+- **Flight (`flight_controller/src/flight.py`).** The inner loop runs on IMU data delivery: no new gyro sample, no cycle. Fuses abort a run on IMU staleness and on a stale game rotation vector; their limits, and the motor start-up before the loop opens, are in `vehicle.json`. The flight controller has no encoder: it reads only `vehicle.json` and `flight_plan.json` (DR-018).
 - **Motors (`flight_controller/src/motors.py`, DShot driver in `dependencies/DShot`).**
   - Four bidirectional DShot600 motors use PIO state-machine pairs (0,1), (2,3) in PIO0 and (4,5), (6,7) in PIO1.
   - The driver's `update()` runs on Core 1 every 1045 µs.
@@ -361,7 +361,7 @@ See [DR-001, "Test Bench vs Real Drone" section](decision/DR-001-pid-lever-stabi
 │   │   ├── core/            # Hardware-free control logic (unit-tested on the PC)
 │   │   │   ├── control.py   # ControlCore: three-axis cascaded PID, feedforward, config checks
 │   │   │   ├── attitude.py  # Quaternion to roll, pitch, yaw; the IMU's mounting
-│   │   │   ├── fuses.py     # Staleness and control-direction fuses
+│   │   │   ├── fuses.py     # Staleness fuses
 │   │   │   ├── startup.py   # Motor start-up between arming and the control loop
 │   │   │   ├── pid.py       # PID controller with anti-windup and term introspection
 │   │   │   ├── mixer.py     # X-quad mixer and its mix table

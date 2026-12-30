@@ -101,15 +101,15 @@ z down; roll positive right side down, pitch positive nose up, yaw positive nose
    the motors hold their last throttle until they are stopped.
 
 The inner loop runs on IMU data delivery: when the IMU has no new packet the cycle is skipped after a short yield, and a
-packet without a new gyroscope sample is skipped as well. Three fuses abort the run by raising `FuseTripped`
+packet without a new gyroscope sample is skipped as well. Two fuses abort the run by raising `FuseTripped`
 (`core/fuses.py`), with their limits in `vehicle.json`'s `fuses` section:
 
 - IMU staleness: no gyroscope packet for `imu_stale_ms`, checked on every cycle;
 - game rotation vector staleness: no rotation vector report for `grv_stale_ms`, checked on outer ticks, so the angle
-  loop never keeps acting on a frozen quaternion while the gyroscope lives on;
-- control direction, one fuse each for roll and pitch: the angle loop saturated while its error does not shrink, for
-  `control_direction_trip_ticks` outer ticks. On a rig that holds an axis away from its setpoint, that axis's fuse
-  trips.
+  loop never keeps acting on a frozen quaternion while the gyroscope lives on.
+
+No fuse watches the attitude error: a disturbance larger than the vehicle can correct at once, such as a gust, must not
+stop the motors. A wrong sign or motor order is therefore not caught in flight; it has to be ruled out before flight.
 
 A death of the motor command loop surfaces in the same way. Garbage collection is time-gated.
 
@@ -154,7 +154,7 @@ The vehicle owns two configuration schemas and their validators. A consumer writ
   limit for `roll` and `pitch`; rate: the same for `roll`, `pitch` and `yaw`; the rate frequency a whole multiple of
   the angle frequency), `motor` (base, minimum and maximum throttle),
   `startup` (`settle_ms`, `ramp_step`, `ramp_step_ms`, `dwell_ms`: integers, the ramp's step and pause positive, the
-  waits zero or more), `fuses` (`imu_stale_ms`, `grv_stale_ms`, `control_direction_trip_ticks`: positive integers),
+  waits zero or more), `fuses` (`imu_stale_ms`, `grv_stale_ms`: positive integers),
   `feedforward` (actuator lag), `sensor_orientation.body_from_imu` (the IMU's mounting), `mixer.motors` (per motor in
   motor order: `roll`, `pitch`, `yaw` factors of +1 or -1; `position` and `spin` as notes for the reader, not read),
   `telemetry` (sink, sample decimation, preallocated log bytes).

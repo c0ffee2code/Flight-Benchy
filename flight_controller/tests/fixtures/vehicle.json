@@ -61,8 +61,7 @@
   },
   "fuses": {
     "imu_stale_ms": 100,
-    "grv_stale_ms": 100,
-    "control_direction_trip_ticks": 50
+    "grv_stale_ms": 100
   },
   "feedforward": {
     "actuator_lag_ms": 6.3

@@ -1,18 +1,16 @@
 """The flight loop's fuses and the vehicle.json section that sets them."""
 import pytest
 
-from core.fuses import FuseControlDirection, FuseReportStaleness, FuseTripped, read_fuses
+from core.fuses import FuseReportStaleness, FuseTripped, read_fuses
 
 STALE_MS = 100
-OUTPUT_LIMIT = 130
-TRIP_TICKS = 5
 
 
 def test_read_fuses_returns_the_configured_values(cfg):
-    assert read_fuses(cfg["vehicle"]) == (100, 100, 50)
+    assert read_fuses(cfg["vehicle"]) == (100, 100)
 
 
-@pytest.mark.parametrize("key", ["imu_stale_ms", "grv_stale_ms", "control_direction_trip_ticks"])
+@pytest.mark.parametrize("key", ["imu_stale_ms", "grv_stale_ms"])
 @pytest.mark.parametrize("value", [0, -1, 1.5, True, None])
 def test_read_fuses_refuses_a_value_that_is_not_a_positive_integer(cfg, key, value):
     cfg["vehicle"]["fuses"][key] = value
@@ -63,33 +61,3 @@ def test_staleness_uses_the_clock_difference_it_is_given():
     fuse.check(20)  # 30 ms after construction, across the wrap
     with pytest.raises(FuseTripped):
         fuse.check(STALE_MS)  # 110 ms after construction
-
-
-def test_control_direction_trips_after_trip_ticks_of_saturated_non_shrinking_error():
-    fuse = FuseControlDirection("roll", OUTPUT_LIMIT, TRIP_TICKS)
-    for _ in range(TRIP_TICKS - 1):
-        fuse.update(OUTPUT_LIMIT, 10.0)
-    with pytest.raises(FuseTripped, match="roll control direction"):
-        fuse.update(-OUTPUT_LIMIT, 10.0)
-
-
-def test_control_direction_resets_when_the_error_shrinks():
-    fuse = FuseControlDirection("roll", OUTPUT_LIMIT, TRIP_TICKS)
-    err = 10.0
-    for _ in range(TRIP_TICKS * 4):
-        fuse.update(OUTPUT_LIMIT, err)
-        err -= 0.1
-
-
-def test_control_direction_resets_when_the_output_leaves_saturation():
-    fuse = FuseControlDirection("roll", OUTPUT_LIMIT, TRIP_TICKS)
-    for _ in range(TRIP_TICKS * 4):
-        for _ in range(TRIP_TICKS - 1):
-            fuse.update(OUTPUT_LIMIT, 10.0)
-        fuse.update(OUTPUT_LIMIT - 1, 10.0)
-
-
-def test_control_direction_is_off_without_an_output_limit():
-    fuse = FuseControlDirection("roll", None, TRIP_TICKS)
-    for _ in range(TRIP_TICKS * 4):
-        fuse.update(1e6, 10.0)
