@@ -14,7 +14,7 @@ import pytest
 @pytest.fixture
 def cfg():
     """The project's three configuration files, keyed by file name without extension."""
-    root = Path(__file__).parent.parent
+    root = Path(__file__).resolve().parents[2]
     paths = {"vehicle": root / "flight_controller" / "config" / "vehicle.json",
              "flight_plan": root / "flight_controller" / "config" / "flight_plan.json",
              "bench": root / "bench" / "bench.json"}

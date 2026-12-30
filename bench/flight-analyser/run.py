@@ -14,7 +14,7 @@ def _error_summary(r):
 
 
 def run_analysis(run_id):
-    run_folder = f"test_runs/flights/{run_id}"
+    run_folder = f"bench/test_runs/flights/{run_id}"
 
     for stage in STAGES:
         r = subprocess.run(

@@ -36,7 +36,7 @@ Field names match specification.json KPI keys exactly:
   -- compare verdict.json against specification.json directly, no mapping needed.
 
 Run from project root:
-  python .claude/skills/analyse-flight/scripts/verdict.py test_runs/flights/<flight_id>
+  python bench/flight-analyser/scripts/verdict.py bench/test_runs/flights/<flight_id>
 """
 
 import json
@@ -54,7 +54,7 @@ from flight_data_loader import load_flight, detect_reach_event, detect_hold_wind
 
 def main():
     if len(sys.argv) != 2:
-        sys.exit("Usage: verdict.py test_runs/flights/<flight_id>")
+        sys.exit("Usage: verdict.py bench/test_runs/flights/<flight_id>")
 
     run_dir = Path(sys.argv[1])
     if not run_dir.is_dir():

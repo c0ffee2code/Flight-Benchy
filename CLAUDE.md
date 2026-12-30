@@ -4,26 +4,31 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Test bench for learning flight control on a Raspberry Pi Pico 2: a single-axis lever with two motors at each end,
-stabilised by a cascaded PID on BNO085 IMU input, with an AS5600 encoder at the pivot as ground truth. Runs are
-started, recorded and judged from the PC.
+A drone's flight controller on a Raspberry Pi Pico 2, and the test bench it was developed on. Every file belongs to one of
+the two:
 
-This file holds conventions and pointers, not facts about the setup. Where everything else is:
+- **`flight_controller/`: the drone.** Everything that flies (a three-axis X-quad), its configuration, tools, tests and
+  documents. It never reads or imports anything of the bench. It is on its way to its own repository.
+- **`bench/`: the test bench.** The single-axis lever, the encoder and its recorder, the PC programs that run and judge a
+  flight, its tests, documents and flight data. It uses the flight controller through `flight_controller/pc/` and
+  `flight_controller/tools/deploy.py` only.
 
-- **The bench, the code and how a run works** (hardware, wiring, pins, sign convention, architecture, project
-  structure, session folders, config layout, deploying and running): `README.md`.
-- **Goals and their status:** `README.md`, "Roadmap". **Open problems and proposals:** `ideas/` (IDEA-NNN).
-- **Why things are the way they are:** `decision/` (DR-NNN).
-- **Flight data:** `test_runs/flights/`.
+A new file goes into the folder of its owner, not into the root. The root holds only what covers both: this file, the
+overview `README.md`, `dependencies/` and the Claude Code commands.
+
+This file holds conventions and pointers, not facts about the setup. Where everything else is, in each of the two folders:
+
+- **Hardware, wiring, how to use it, status:** `README.md`. **Contract and architecture:** `SPEC.md`.
+- **Why things are the way they are:** `decision/` (DR-NNN). **Open problems and proposals:** `ideas/` (IDEA-NNN).
+- **Flight data:** `bench/test_runs/flights/`.
 
 ## Development Environment
 
-- **Pico code** (`flight_controller/src/`, `bench/recorder/`, `tools/`, the Pico-side scripts in `bench/flight-runner/scripts/`):
-  MicroPython on the RP2350. `flight_controller/` is the vehicle, on its way to its own repository: `src/` is everything
-  that flies on the drone, `config/` its configuration, `tools/` loads and starts it, and `tests/` is every test of it. Nothing in `src/`
-  reads the encoder or `bench.json`; its only bench hook is the start line output (DR-018).
-- **PC code** (`bench/flight-runner/`, `bench/flight-analyser/`, `tests/`): CPython. Tests: `python -m pytest` (the pipelines' `tests/` and the vehicle's
-  `flight_controller/tests/`).
+- **Pico code** (`flight_controller/src/`, `bench/recorder/`, the Pico-side scripts in `flight_controller/tools/` and
+  `bench/flight-runner/scripts/`): MicroPython on the RP2350. Nothing in `flight_controller/src/` reads the encoder or
+  `bench.json`; its only bench hook is the start line output (DR-018).
+- **PC code** (`flight_controller/pc/`, `flight_controller/tools/`, `bench/flight-runner/`, `bench/flight-analyser/`): CPython.
+  Tests: `python -m pytest` runs both suites, `flight_controller/tests/` and `bench/tests/`.
 - The flight Pico is on **COM7**; everything reaches it through `mpremote`. The wingman (second Pico, the encoder recorder)
   is found by its unique ID, never by COM number (`wingman_board.py` in the DShot bench).
 - Dependencies are git submodules under `dependencies/`. Each has its own CLAUDE.md, and its conventions apply when
@@ -59,9 +64,11 @@ This file holds conventions and pointers, not facts about the setup. Where every
 
 ## Where documents live
 
-- **`README.md`** describes the bench and the project as they are now, and the roadmap.
-- **`decision/`** holds decision records: see `.claude/rules/decision-records.md`.
-- **`ideas/`** is the backlog: one IDEA-NNN file per open problem or proposal.
+In the folder of the part they are about, `flight_controller/` or `bench/`:
+
+- **`README.md`** describes that part as it is now, and its status. The root one is only an overview.
+- **`decision/`** holds decision records, **`ideas/`** the backlog, one file per open problem or proposal. The numbers are
+  shared by both parts: see `.claude/rules/decision-records.md`.
 - **`specification/`** holds datasheets and external reference material, nothing about our own setup.
 - **This file** holds conventions only. Status, results, plans and setup facts do not go here.
 
@@ -69,11 +76,10 @@ This file holds conventions and pointers, not facts about the setup. Where every
 
 Path-scoped rule files, loaded when a matching file is read or edited:
 
-- **Pico code** (`flight_controller/src/`, `bench/recorder/`, `tools/`, Pico-side runner scripts): `.claude/rules/pico-code-style.md`.
-- **Flight code** (`flight_controller/`, source and tests): `.claude/rules/flight-code.md` (motor safety, the control loop's budget, config, signs).
-- **PC pipelines and tests** (`bench/flight-runner/`, `bench/flight-analyser/`, `tests/`): `.claude/rules/pipelines.md` (who judges, run flow, analysis
-  stage order).
-- **Decision records and ideas** (`decision/`, `ideas/`): `.claude/rules/decision-records.md`.
+- **Flight controller** (`flight_controller/.claude/rules/`): `flight-code.md` (motor safety, the control loop's budget,
+  config, signs) and `pico-code-style.md`.
+- **Bench** (`bench/.claude/rules/`): `pipelines.md` (who judges, run flow, analysis stage order) and `pico-code-style.md`.
+- **Decision records and ideas** of both: `.claude/rules/decision-records.md`.
 
 ## Code and Documentation Style
 

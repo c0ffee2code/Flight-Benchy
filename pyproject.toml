@@ -19,4 +19,4 @@ dev = ["pytest>=8.0"]
 packages = []
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "flight_controller/tests"]
+testpaths = ["bench/tests", "flight_controller/tests"]

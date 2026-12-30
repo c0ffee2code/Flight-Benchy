@@ -1,6 +1,6 @@
 """Importing this module makes the vehicle's `pc` package and its `deploy` tool importable.
 
-The one place the bench does so. The two are everything the bench imports from the vehicle (SPEC-bench.md).
+The one place the bench does so. The two are everything the bench imports from the vehicle (bench/SPEC.md).
 """
 import sys
 from pathlib import Path

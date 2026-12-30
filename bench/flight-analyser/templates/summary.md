@@ -115,9 +115,9 @@
 
 ### Plots
 
-- `test_runs/flights/$flight_id/analysis/01_timeseries.png` -- full time-series (angle, rate, PID terms, motors)
-- `test_runs/flights/$flight_id/analysis/02_step_response.png` -- full run milestones + transient zoom
-- `test_runs/flights/$flight_id/analysis/03_spectrum.png` -- PSD of hold-window error (omitted if no settled hold)
-- `test_runs/flights/$flight_id/analysis/04_hold_error_distribution.png` -- hold-error histogram (omitted if no settled hold)
-- `test_runs/flights/$flight_id/analysis/05_phase_portrait.png` -- phase portrait, time-coloured trajectory
-- `test_runs/flights/$flight_id/analysis/06_cycle_timing.png` -- cycle timing (MAX_DT_MS time series + DT_MS distribution)
+- `bench/test_runs/flights/$flight_id/analysis/01_timeseries.png` -- full time-series (angle, rate, PID terms, motors)
+- `bench/test_runs/flights/$flight_id/analysis/02_step_response.png` -- full run milestones + transient zoom
+- `bench/test_runs/flights/$flight_id/analysis/03_spectrum.png` -- PSD of hold-window error (omitted if no settled hold)
+- `bench/test_runs/flights/$flight_id/analysis/04_hold_error_distribution.png` -- hold-error histogram (omitted if no settled hold)
+- `bench/test_runs/flights/$flight_id/analysis/05_phase_portrait.png` -- phase portrait, time-coloured trajectory
+- `bench/test_runs/flights/$flight_id/analysis/06_cycle_timing.png` -- cycle timing (MAX_DT_MS time series + DT_MS distribution)

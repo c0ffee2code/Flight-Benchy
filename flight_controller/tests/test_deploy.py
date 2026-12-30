@@ -12,8 +12,9 @@ sys.path.insert(0, str(VEHICLE / "tools"))
 
 import deploy  # noqa: E402
 
-BUILT_INTO_MICROPYTHON = {"_thread", "array", "gc", "machine", "math", "micropython", "os", "struct", "sys", "time",
+BUILT_INTO_MICROPYTHON = {"_thread", "array", "gc", "machine", "math", "micropython", "os", "select", "struct", "sys", "time",
                           "ujson", "utime"}
+RUN_ON_THE_PICO = ("motor_check.py", "tare.py", "clear_sd.py")
 FLOOR, CEILING = 48, 1000
 DSHOT_LOWEST, DSHOT_HIGHEST = 48, 2047   # the protocol's own throttle range
 
@@ -34,7 +35,7 @@ def test_no_two_files_share_a_name_on_the_pico():
 
 def test_everything_the_flight_code_imports_is_deployed():
     deployed = {remote[:-len(".py")].replace("/", ".") for _, remote in deploy.VEHICLE_FILES + deploy.DRIVER_FILES}
-    for path in sources(SRC) + [VEHICLE / "tools" / "motor_check.py"]:
+    for path in sources(SRC) + [VEHICLE / "tools" / name for name in RUN_ON_THE_PICO]:
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             names = []
             if isinstance(node, ast.Import):

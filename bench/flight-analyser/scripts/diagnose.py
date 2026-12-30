@@ -27,7 +27,7 @@ Metric groups in diagnose.json:
   windup            -- ang/rate windup event counts and thresholds (whole-run)
 
 Run from project root:
-  python bench/flight-analyser/scripts/diagnose.py test_runs/flights/<flight_id>
+  python bench/flight-analyser/scripts/diagnose.py bench/test_runs/flights/<flight_id>
 """
 
 
@@ -508,7 +508,7 @@ def compute_stats(
 
 def main():
     if len(sys.argv) != 2:
-        sys.exit("Usage: diagnose.py test_runs/flights/<flight_id>")
+        sys.exit("Usage: diagnose.py bench/test_runs/flights/<flight_id>")
 
     run_dir = Path(sys.argv[1])
     cfg     = load_configuration(run_dir)

@@ -49,7 +49,10 @@ The vehicle's one hook for a bench is the start line output (section 6).
   mounting (no motors, no SD card).
 - `config/` holds the vehicle's configuration, the two files that are uploaded with the code (section 5).
 - `tools/` holds what a PC does to the vehicle on its own, with no bench: `deploy.py` (check the configuration, upload,
-  reset), `pico_run.py` (reset, then run one script) and `motor_check.py`, which `pico_run.py` runs on the Pico.
+  reset) and `pico_run.py` (reset, then run one script), and scripts that run on the Pico: `motor_check.py`,
+  `tare.py` (tares the IMU) and `clear_sd.py` (deletes every flight from the SD card).
+- `decision/`, `ideas/` and `reviews/` hold the vehicle's decision records, backlog and code reviews, `specification/`
+  external reference material.
 - `tests/` holds every test of the vehicle: plain pytest, PC only.
 - `pc/` holds what a PC-side consumer imports (section 6): CPython only, never deployed. It is hardware-free, never
   imports `src/` modules that need hardware, and is the one place that puts `src/` on a consumer's path.
@@ -235,14 +238,15 @@ The folder is to become its own repository, with the bench consuming it as a sub
 
 - Use `git filter-repo` on a scratch clone, keeping only this folder's paths. Name both the current paths and the paths
   the files had before the move into this folder (the flight code lived in `src/` and its tests in `tests/` at the
-  project root before DR-018), so history from before the rename survives. The root `tests/` folder holds the pipelines'
-  tests today, so the old `tests/` paths have to be named file by file, not as a folder. Do not use `git subtree split`: it follows one path name and loses the history of
+  project root before DR-018), so history from before the rename survives. The root `tests/` folder also held the bench's
+  tests until they moved to `bench/tests/`, so the old `tests/` paths have to be named file by file, not as a folder. Do not use `git subtree split`: it follows one path name and loses the history of
   files that were renamed into it.
 - After the filter, the folder's contents become the repository root; check that the self-containment rule holds there.
 - The drivers stay with the consumer, in `dependencies/` next to the vehicle's folder (section 7). Whether the vehicle's
   repository also pins the versions it was tested with is open (section 10).
-- The configuration files moved into this folder from the project root, and the tools from the bench's runner
-  (`pipelines/flight-runner/scripts/`): their old paths are to be named too.
+- Name the other old paths too: the configuration files, `decision/`, `ideas/`, `reviews/`, `specification/` and `tools/`
+  were at the project root (the first five shared with the bench, so file by file), and the deploy tools in
+  `pipelines/flight-runner/scripts/`.
 - Run the tests in the extracted clone before the extraction is declared done.
 
 ## 10. Open questions

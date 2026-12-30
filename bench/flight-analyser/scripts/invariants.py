@@ -10,7 +10,7 @@ Exit 0 if no hard FAIL; exit 1 if any hard FAIL.
 Writes analysis/invariants.json.
 
 Run from project root:
-  python bench/flight-analyser/scripts/invariants.py test_runs/flights/<flight_id>
+  python bench/flight-analyser/scripts/invariants.py bench/test_runs/flights/<flight_id>
 """
 
 import json
@@ -323,7 +323,7 @@ def _check_mixer_output_sign(fd):
 
 def main():
     if len(sys.argv) != 2:
-        sys.exit("Usage: invariants.py test_runs/flights/<flight_id>")
+        sys.exit("Usage: invariants.py bench/test_runs/flights/<flight_id>")
 
     run_dir  = Path(sys.argv[1])
     csv_path = run_dir / "log.csv"

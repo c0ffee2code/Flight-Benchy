@@ -1,8 +1,9 @@
 """The flight controller is the vehicle, not the bench: its code reads neither the encoder nor any file of the bench."""
 from pathlib import Path
 
-SRC = Path(__file__).resolve().parents[1] / "src"
-PC = Path(__file__).resolve().parents[1] / "pc"
+VEHICLE = Path(__file__).resolve().parents[1]
+SRC = VEHICLE / "src"
+PC = VEHICLE / "pc"
 FORBIDDEN = ('["bench"]', "bench.json", "specification.json", "config.json", "as5600")
 
 
@@ -21,6 +22,10 @@ def assert_absent(folder, words):
 
 def test_flight_code_reads_no_bench_file_and_no_encoder():
     assert_absent(SRC, FORBIDDEN)
+
+
+def test_tools_read_no_bench_file_and_run_nothing_of_the_bench():
+    assert_absent(VEHICLE / "tools", ('["bench"]', "bench.json", "specification.json", "bench/", '"bench"'))
 
 
 def test_pc_package_reads_no_bench_file_and_needs_no_hardware():

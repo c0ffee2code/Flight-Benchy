@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 # Mirror of the AS5600 driver's to_degrees() (dependencies/AS5600/driver/as5600.py imports machine, so it cannot be
-# imported here); tests/test_encoder_stream.py checks the mirror against the driver's own code for every raw value.
+# imported here); bench/tests/test_encoder_stream.py checks the mirror against the driver's own code for every raw value.
 ENCODER_STEPS = 4096
 DEG_PER_STEP = 360.0 / ENCODER_STEPS
 

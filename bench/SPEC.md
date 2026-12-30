@@ -51,7 +51,7 @@ single-file configuration form alive. A run folder holds the split files only.
 
 ## Run-folder layout after the split
 
-On the PC, `test_runs/flights/<session>/` holds:
+On the PC, `bench/test_runs/flights/<session>/` holds:
 
 - from the vehicle (pulled from the SD card): `vehicle.json`, `flight_plan.json`, `log.csv` (decoded from `log.bin`),
   `meta.txt` folded into `session.json`, and `crash.log` when present;

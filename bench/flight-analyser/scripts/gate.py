@@ -43,7 +43,7 @@ Checks (run in order):
                 Exits immediately — pipeline stops.
 
 Run from project root:
-  python .claude/skills/analyse-flight/scripts/gate.py test_runs/flights/<flight_id>
+  python bench/flight-analyser/scripts/gate.py bench/test_runs/flights/<flight_id>
 """
 
 import json
@@ -136,7 +136,7 @@ def _emit(run_dir, result):
 
 def main():
     if len(sys.argv) != 2:
-        sys.exit("Usage: gate.py test_runs/flights/<flight_id>")
+        sys.exit("Usage: gate.py bench/test_runs/flights/<flight_id>")
 
     run_dir  = Path(sys.argv[1])
     csv_path = run_dir / "log.csv"

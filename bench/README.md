@@ -1,0 +1,260 @@
+# Test bench
+
+The equipment around the flight controller: a single-axis lever with two motors at each end and an encoder at its pivot
+as ground truth, a second Pico that records the encoder, and the PC programs that run, check and judge a flight.
+
+What the bench expects from the flight controller is in [SPEC.md](SPEC.md). The drone itself, its pins and its power are
+in [flight_controller/README.md](../flight_controller/README.md).
+
+The runner, the preflight and the analysis were written for the lever. The flight controller is a three-axis X-quad now,
+and they have not followed: some of their tests fail, and a bench flight needs an SD card
+(`telemetry.sink` `sd`).
+
+## Hardware
+
+- **AS5600 Magnetic Encoder** — 12-bit absolute position at pivot (ground truth reference, ~0.088° resolution); bench equipment, read by the wingman, not by the flight Pico (DR-018)
+- **Wingman** — the second Pico 2 from the [DShot](../dependencies/DShot) test bench. In every run it records the AS5600 encoder (`bench/recorder/encoder_recorder.py`), timed from the flight Pico's start line on GPIO 15; on the DShot bench it also records every DShot frame and reply on the wire
+- **Power Distribution Board** — Motor power supply
+- **4x BETAFPV LAVA 1104 7200KV motors** with Gemfan 2218 three-blade props, two per lever end
+
+## Mechanical Setup
+
+Carbon fiber drone frame (10 g) on a 3D-printed PETG subframe (8 g) forming a swinging lever pivoting around a central axis. Motor shaft separation: **6.5 cm**. Frame has 4 motor mounts, all in use: two motors per lever end (M1+M3 and M2+M4), driven as pairs. The motors produce **downward** thrust (inverted for safety — bench can't fly off the desk). Differential thrust creates torque to control lever angle. Mechanical range is approximately ±50°.
+
+**Previous frame (retired 2026-04):** 125 g aluminum profile + PLA parts, 18.5 cm motor separation. ~7× heavier, ~3× longer arm.
+
+### Sign convention
+
+Thrust pushes the motor's end **down**. Every angle in code, config and telemetry is in encoder convention:
+
+| Motor | GPIO | Lever end | Encoder angle with that end at the restrictor |
+|-------|------|-----------|-----------------------------------------------|
+| M1    | 6    | M1 end    | positive (`start_angle_deg` in `bench.json`) |
+| M2    | 7    | M2 end    | negative |
+| M3    | 8    | M1 end    | follows M1 |
+| M4    | 9    | M2 end    | follows M2 |
+
+- Positive angle: M1 end lower. Negative angle: M2 end lower.
+- To raise a low M1 end, give M2 (and M4) more throttle.
+- Sensor signs are set in `sensor_orientation.body_from_imu` in `vehicle.json` (the IMU) and `encoder.invert` in `bench.json`. There are no hardcoded negations.
+- The preflight sweep checks the signs and the motor-to-end mapping from the encoder before every flight; after a reassembly it is run on its own (`bench/flight-runner/preflight.py`).
+
+### Pin assignments
+
+Wingman (same GPIO number as the flight Pico on every shared line, and a shared ground):
+
+| GPIO | Function |
+|------|----------|
+| 0, 1 | I2C bus 0 SDA, SCL: AS5600 (`0x36`) |
+| 6-9 | ESC signal lines, recorded by the DShot bench's observer (not during a flight) |
+| 15 | Start line from the flight Pico (input) |
+
+The encoder's pins are set in `flight-runner/scripts/record_encoder.py`.
+
+## How a run works
+
+- **Runs (`bench/flight-runner/`, DR-017).** The PC does the whole run, after the DShot test bench's model:
+  - names the session and creates its folder and `session.json`;
+  - runs the tests and validates the config;
+  - checks that the wingman is connected and deploys config + session name;
+  - runs the preflight sweep: each motor pushes its lever end down while the wingman records the encoder, and the PC
+    checks the motor-to-end mapping, that the IMU follows the encoder, and that the lever ends at the start position;
+  - runs the flight with the wingman recording the encoder, pulls the session, and merges the encoder into `log.csv`;
+  - runs the analysis (`bench/flight-analyser/`: gate -> plots -> invariants -> verdict -> diagnose -> report).
+
+  The Pico reports facts; the PC judges.
+
+### Standard run
+
+Each run starts with the **M1 end down** on the restrictor. The controller lifts the lever into the tolerance band around the setpoint (`specification.json`, `tolerance_deg`) and holds it there. The KPIs and their pass/good/excellent thresholds are in `specification.json` (DR-015). Re-tare the IMU at the start of each session with the precision jig and bubble level (residual ~0.10°).
+
+### Session folders
+
+The flight Pico writes its files to a folder on its SD card, named by the PC (`session_name.txt`).
+
+`pull_flights.py` copies it to `test_runs/flights/<session>/`:
+- it adds `bench.json` and `specification.json`, copied raw from `bench/` (the vehicle never holds them);
+- it decodes `log.bin` to `log.csv`, including `ERPM_M1..M4`;
+- it folds `meta.txt` into `session.json`;
+- it inserts `ENC_ROLL` into `log.csv` from the wingman's recording (`encoder_stream.txt`, kept at full rate in
+  `encoder.csv`), and records the outcome in `session.json` (`encoder`, or `record_failure`). A session pulled again
+  by hand is merged the same way.
+
+`run.py` adds `run.log` (the Pico's console), the wingman's `encoder_stream.txt`, and the preflight's files
+(`preflight.json`, `preflight_imu.csv`, `preflight_encoder.csv`).
+
+The analysis lands in `analysis/`.
+
+### Configuration
+
+Each file is the source of truth for its own keys and is copied raw into the session folder, never re-serialised.
+
+- `bench.json`: `start_angle_deg`, `encoder` (`axis_center`, `invert`, `sample_hz`), read by the PC and the wingman. Never uploaded to the flight Pico; the PC places it in the session folder at pull time.
+- `specification.json`: the acceptance thresholds, placed in the session folder the same way.
+
+`check_config.py` validates `bench.json` together with the flight controller's own two files.
+
+## Running it
+
+Commands are run from the project root, after a full deploy of the flight controller.
+
+- **Run a bench flight:** `python bench/flight-runner/run.py`. It names the session, validates the config, checks the wingman, deploys the config, runs the preflight sweep, runs the flight with the encoder recorded, pulls the telemetry, merges the encoder and analyses it. Its result is one JSON line.
+- **Preflight on its own** (after a reassembly): `python bench/flight-runner/preflight.py`.
+- **Record the encoder by hand:** `python bench/flight-runner/scripts/record_encoder.py --out <file> --max-record-s <s>` waits on the wingman for the start line.
+- **Tests:** `python -m pytest bench/tests`.
+
+## History
+
+What was built and learned on the lever, oldest first. The numbered goals continue in the flight controller's README.
+
+### M1: Single-axis PID with encoder — DONE
+
+Single PI(D) loop at 50 Hz using AS5600 encoder feedback. Differential thrust mixer for 2 motors. Lever holds at 0° within ±3°. See [DR-001](decision/DR-001-pid-lever-stabilization.md).
+
+### M2: Switch to BNO085 IMU as primary control input — DONE
+
+PID input switched from AS5600 encoder to BNO085 game rotation vector (gyro+accel, no magnetometer). Roll angle extracted from quaternion via single `atan2`. AS5600 encoder retained as telemetry-only ground truth. Telemetry stores encoder angle as a direct scalar (degrees) and raw IMU quaternion for offline analysis. See [DR-005](../flight_controller/decision/DR-005-bno085-pid-input.md).
+
+BNO085 sensor calibration (accel, gyro, magnetometer) and all-axes tare completed and saved to flash. Calibration + tare reduced MAE from 22 deg to 2.87 deg and eliminated limit cycle oscillation. See [BNO085 ADR-004](../dependencies/BNO085/decision/004-sensor-calibration.md).
+
+### M2a: Telemetry logging (black box) — DONE
+
+Binary telemetry logging to SD card via SD card breakout. Each run creates a folder (`/sd/flights/<session>/`) containing the telemetry log (`log.tmp` or `log.bin`, decoded to `log.csv` on the PC), `vehicle.json` and `flight_plan.json` (raw copies of the deployed config — source of truth for analysis). `ticks_ms` provides precise row timing. See [DR-002](../flight_controller/decision/DR-002-telemetry-logging.md).
+
+Motor pins reassigned from GPIO 4/5 → 6/7 → 10/11 (freeing GPIO 4/5 for PCF8523 RTC, then RGB LED pins), and later to GPIO 6-9 for the four-motor ESC once the Display Pack was removed (DR-017).
+
+### M3: Mixer abstraction — DONE
+
+Extracted `base ± output` motor mapping into `LeverMixer` class (`mixer.py`). Makes code drone-topology-agnostic — swap a mix table to support different frame types (2-motor lever, quadcopter X-frame, etc.). Also reorganized telemetry into `telemetry/` package.
+
+**Depends on:** M1 (pure code refactor, no hardware dependency).
+
+### M4: Cascaded PID (angle loop + rate loop) — DONE
+
+Two nested PID loops replacing the single angle PID. Outer angle loop (50 Hz) computes a desired rotation rate from GRV quaternion (game rotation vector, drift-free); inner rate loop (200 Hz) tracks that rate using calibrated gyroscope angular velocity. Initial sensor choice (GIRV) was replaced after hardware testing revealed ~1.5°/min gyro integration drift; see [DR-010](../flight_controller/decision/DR-010-grv-calibrated-gyro-dual-report.md). Both loops run in a single main loop with iteration-counter gating.
+
+Baseline result (2026-02-22, 77s run with active disturbance): **0.36° MAE**, 0.09 Hz oscillation frequency, zero windup events, Pearson r=0.999. 3× improvement over prior baseline (1.12° MAE, 2026-02-20) following BNO085 re-calibration, correct tare procedure, and AXIS_CENTER correction (422→411→406).
+
+Post-baseline improvements (2026-02-22): precision 3D-printed jig established true AXIS_CENTER=406, lever mechanically balanced, `ki=0.05` with `iterm_limit=5` added to angle PID to compensate for residual imbalance and slow GRV drift. Result: **0.00 Hz oscillation**, symmetric motor output, lever holds true horizontal.
+
+See [DR-008](../flight_controller/decision/DR-008-cascaded-pid.md) and [DR-010](../flight_controller/decision/DR-010-grv-calibrated-gyro-dual-report.md).
+
+**Depends on:** M2 (IMU as input), M2a (telemetry to validate improvement), M3 (clean mixer).
+
+### Mechanical rebuild: aluminum lever → carbon fiber drone frame — DONE (2026-04-03)
+
+Replaced 125 g aluminum profile + PLA parts (18.5 cm arm) with a 10 g carbon fiber drone frame + 8 g PETG subframe (6.5 cm motor separation). ~7× mass reduction, ~3× shorter arm. Frame has 4 motor mounts; 2 installed at the time (all 4 in use since the move to the 4-in-1 ESC, DR-017).
+
+First post-rebuild test run (2026-04-03): MAE=30.09°, Pearson r=−0.87 (inverted tracking). Root cause: IMU axis reorientation with new frame. AXIS_CENTER recalibrated to 275.
+
+**Depends on:** hardware fabrication.
+
+### Post-rebuild PID retuning — DONE (2026-04-07)
+
+Full retuning required after mechanical rebuild invalidated all previous gains. Key finding: the controller must satisfy a **force budget** — `angle_kp × start_angle_error ≥ ANGLE_RATE_LIMIT` — or the outer loop never saturates the rate limit and produces insufficient differential thrust to lift from the restrictor. The frame is precisely balanced; the ~18 g of resistance at −59° is wire tension (cables routed outside the rotation axis, no slip ring) plus bearing friction — a roughly constant force, not gravity-dependent. Thrust slope: ~0.147 g/DShot unit at BASE=600.
+
+Empirical thrust data (BetaFPV Lava 1104 7200KV, single motor):
+
+| DShot value | Throttle % | Thrust |
+|---|---|---|
+| 200 | ~24% | 11 g |
+| 500 | ~30% | 31 g |
+| 600 | ~35% | 45 g |
+| 800 | ~47% | 75 g |
+
+Systematic tuning steps: angle_kp 1.0→3.5, angle_kd 0.1→0.3 (reduced oscillation 0.27→0.05 Hz), iterm_limit 30→100 (max I contribution 1.5→5 deg/s). BASE=500 tested and rejected — thrust curve asymmetry below BASE=600 reduces available differential from 19.5 g to 13.5 g.
+
+**Baseline (run `2026-04-07_16-19-21`, 141.8s):**
+
+| Metric | Value |
+|---|---|
+| Time to reach horizontal | 1.3 s |
+| HoldMAE | 6.90° |
+| Time at horizontal | 124.8 s |
+| Oscillation freq | 0.05 Hz |
+| Gains | angle kp=3.5 ki=0.05 kd=0.3 iterm_limit=100; rate kp=0.5 kd=0.003 |
+
+Additional findings: IMU tare quality with precision jig + bubble level is ~0.10° residual — not the limiting factor. GRV dynamic lag (~0.8°) is the sensor floor independent of tare quality. Power supply limit (30W) requires LiHV batteries at BASE≥600; ~25s per charge.
+
+See `../flight_controller/decision/DR-008-cascaded-pid.md` Amendment 2026-04-07.
+
+### Settling oscillation fix — DONE (2026-05-14)
+
+A bimodal settling mode was present in ~1/3 of runs: the lever reached setpoint but then ring-down took 79–91s (goal: ≤60s hold). Root cause: the angle PID I-term accumulated 10–29 deg/s during the approach with `iterm_limit=100`; at setpoint crossing where P≈0, the residual drove overshoot ≥19%, triggering a slow ring-down. Fix: `angle_kd` 0.3→0.5, `angle_pid.iterm_limit` 100→5. Hold I-term equilibrium (1–3 deg/s) is well below 5, so hold quality is unaffected. Expo=0.3 was tested and rejected (worsened overshoot by removing P-term approach braking without touching the I-term).
+
+**Confirmed baseline (3 consecutive flights, 2026-05-14):**
+
+| Metric | Value |
+|---|---|
+| T_s (settling time) | 17–26 s |
+| Overshoot | 11–14% |
+| HoldMAE_s (post-settle) | 1.9–3.3° |
+| Gains | angle kp=3.0 ki=0.05 kd=0.5 iterm_limit=5; rate kp=0.5 kd=0.009 |
+
+See `../flight_controller/decision/DR-008-cascaded-pid.md` Amendment 2026-05-14.
+
+**Depends on:** mechanical rebuild, M4.
+
+### Tolerance band ±9° — ABANDONED (2026-05-18 to 2026-05-30)
+
+The goal was every KPI passing at a ±9° band.
+- `angle_kp` 3.0→3.5 and `angle_ki` 0.05→0.10 produced three clean passes (T→SP 3.7–4.6 s, hold 101–117 s, HoldMAE 1.0–2.7°).
+- Confirmation then failed nine times in a row. The wire harness (no slip ring) shifts the mechanical equilibrium at each reset, which changes the IMU-encoder bias. Runs passed only with that bias below −1.45°.
+- `tolerance_deg` went back to 10. Measuring IMU against encoder across re-mounts ([IDEA-003](ideas/IDEA-003-fixed-frame-imu-noise-floor.md)) is the next step there.
+
+A later `angle_kd` sweep (0.5→0.7, 2026-05-31) settled on 0.65.
+
+### Bidirectional DShot, four motors, PC-orchestrated runs — IN PROGRESS (2026-11-15)
+
+The bench moves to the [DShot](../dependencies/DShot) test bench's power train: a KM55A2 4-in-1 ESC on AM32 2.22 driving four 1104 motors (two per lever end) with bidirectional DShot600. The drone itself flies with the OpenESC-20x20, on the same firmware version and motors.
+- **Motors.** The driver's command loop runs on Core 1. Arming waits until every ESC replies. Every exit path stops the motors by sending throttle 0 before ending the signal.
+- **Telemetry.** Each motor's raw reply is logged and decoded to eRPM on the PC.
+- **Display Pack removed.** Runs are started and judged from the PC, as on the DShot bench:
+  - the PC names the session and records it in `session.json`;
+  - it validates the config before anything reaches the Pico;
+  - it pulls the session and analyses it.
+
+Code done; bench verification and retuning for the new motors are pending. The throttle settings of the old power train lie outside the vehicle's configured range and are refused until retuned. A spin fuse (abort on a motor that stops replying) is in the backlog ([IDEA-010](../flight_controller/ideas/IDEA-010-motor-spin-fuse.md)). See [DR-017](../flight_controller/decision/DR-017-bidirectional-dshot-four-motors.md).
+
+**Depends on:** retuning throttle range and gains on the new power train.
+
+### Bench and vehicle separation — IN PROGRESS (2026-12-04)
+
+First step towards flying without the bench ([DR-018](decision/DR-018-bench-and-vehicle-separation.md)):
+- The flight code moved to `flight_controller/` (`src/` for everything that flies, `tests/` for its tests), which will become its own repository. It reads only `vehicle.json` and
+  `flight_plan.json`.
+- The AS5600 moved to the wingman. It is recorded from the start line and merged into `log.csv` on the PC.
+- The in-flight gyro/encoder sign fuse is replaced by a preflight sweep before every flight. Each motor pushes its end
+  down, and the PC checks the motor mapping and the IMU against the encoder.
+
+Code done. Pending: rewiring the encoder to the wingman, the first preflight on the bench, and a flight that compares
+cycle timing with the last flight before the change. The next steps are in the backlog:
+[IDEA-011](../flight_controller/ideas/IDEA-011-vehicle-independent-of-the-pc.md) (arming, failsafe, flight log and control input on board)
+and [IDEA-012](../flight_controller/ideas/IDEA-012-three-axis-free-flight.md) (three axes, X-quad mixer, upward thrust, hover throttle).
+
+## Known Issues / Backlog
+
+### ~~Rate PID D-term: switch to measurement derivative before enabling~~ — FIXED
+
+`PID.compute` now accepts an optional `measurement` parameter. When provided, D is computed
+from `−d(measurement)/dt` instead of `d(error)/dt`, avoiding derivative kick when the setpoint
+steps. The inner rate loop passes `measurement=gyro_x`. The outer angle loop is unaffected
+(setpoint is a constant 0°, so error derivative already equals measurement derivative).
+
+### ~~Thrust linearization / expo~~ — CLOSED (rejected 2026-05-14)
+
+Expo was tested twice (2026-04-10 at expo=0.1; 2026-05-02 and 2026-05-14 at expo=0.3). Both attempts worsened hold quality. The root cause: expo reduces P-term authority near setpoint (approach braking) without affecting the I-term. When the slow-settle mode was I-term driven (the actual root cause identified 2026-05-14), expo removed the one mechanism that could slow the lever before crossing — net effect was more overshoot, not less. See `../flight_controller/decision/DR-012-thrust-expo.md`.
+
+Actuator nonlinearity compensation (per-motor thrust curve inversion) remains a valid future item once DR-007 thrust measurements exist, but is separate from gain scheduling.
+
+### ~~I-term relax for large disturbances~~ — CLOSED (solved differently, 2026-05-14)
+
+The symptom this item described — post-disturbance overshoot from I-term accumulation — was the root cause of the bimodal slow-settle mode. Resolved by reducing `iterm_limit` from 100 to 5, which caps approach-phase accumulation at ≤5 deg/s without freezing integration. Hold I-term equilibrium (1–3 deg/s) is well within the new limit. No code change required.
+
+### ~~Telemetry not flushed on crash~~ — FIXED
+
+`flight.py` closes the SD session in its `finally` block on every exit path, after stopping the motors; each cleanup step is guarded on its own, so one that fails does not skip the rest. A crash leaves `crash.log` and `meta.txt` (with the outcome) in the session folder.
+
+## Test Bench vs Real Drone
+
+See [DR-001, "Test Bench vs Real Drone" section](decision/DR-001-pid-lever-stabilization.md) for a detailed comparison covering: single axis vs three axes, single PID vs cascaded PIDs, encoder vs IMU, and fixed pivot vs free flight.

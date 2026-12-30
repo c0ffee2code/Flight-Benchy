@@ -1,6 +1,9 @@
 ---
 paths:
   - "src/**/*.py"
+  - "tools/motor_check.py"
+  - "tools/tare.py"
+  - "tools/clear_sd.py"
 ---
 
 # Naming and style of the MicroPython code

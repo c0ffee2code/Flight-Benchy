@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 Guidance for work inside the vehicle repository. Conventions and pointers only; facts about the vehicle are in
-`SPEC.md`.
+`SPEC.md` and `README.md`.
 
 ## What this is
 
@@ -22,10 +22,13 @@ vehicle does not know which. Today the bench lives in the same repository; once 
 
 ## Where things are
 
+- **`README.md`**: the hardware (parts, motor positions, pins, power), how to load and fly it, what comes next.
 - **`SPEC.md`**: the specification, including the public surface and the open questions.
 - **`.claude/rules/flight-code.md`**: the rules the flight code keeps (motor safety, loop budget, configuration, signs).
 - **`.claude/rules/pico-code-style.md`**: naming and style of the MicroPython code.
 - **`.claude/agents/`**: `vehicle-reviewer` and `vehicle-test-runner`, available to a session started in this folder.
+- **`decision/`, `ideas/`, `reviews/`, `specification/`**: why things are as they are (DR-NNN), the backlog (IDEA-NNN), code
+  reviews, external reference material. The numbers are shared with the bench's records.
 - `src/` is everything that flies; `config/` is its configuration; `tests/` is every test of it; `pc/` is what a PC-side
   consumer imports; `tools/` loads it onto the Pico and starts it.
 

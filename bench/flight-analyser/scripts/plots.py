@@ -13,8 +13,8 @@ Currently supported plot types (--type argument, default: all):
   motor_erpm     -- Per-motor eRPM (bidirectional DShot) vs throttle -> 07_motor_erpm.png
 
 Run from project root:
-  python .claude/skills/analyse-flight/scripts/plots.py test_runs/flights/<flight_id>
-  python .claude/skills/analyse-flight/scripts/plots.py test_runs/flights/<flight_id> --type phase
+  python bench/flight-analyser/scripts/plots.py bench/test_runs/flights/<flight_id>
+  python bench/flight-analyser/scripts/plots.py bench/test_runs/flights/<flight_id> --type phase
 
 Architecture: three-layer pipeline.
   Loading  -- load_flight() reads log.csv and produces a FlightData with pre-computed signals.
@@ -885,7 +885,7 @@ def main():
         prog="plots.py",
         description="Generate diagnostic figures for a Flight Benchy run.")
     parser.add_argument("flight_folder",
-                        help="Path to the run folder (test_runs/flights/<id>)")
+                        help="Path to the run folder (bench/test_runs/flights/<id>)")
     parser.add_argument("--type", dest="plot_type",
                         choices=["timeseries", "phase", "histogram", "spectrum",
                                  "step_response", "cycle_timing", "motor_erpm", "all"],

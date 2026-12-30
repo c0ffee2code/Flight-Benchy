@@ -21,7 +21,7 @@ the motor-to-end mapping and that the IMU follows the encoder, and the lever end
 the start position. A failed preflight stops the run before any closed-loop flight.
 
 The Pico reports facts (console summary, meta.txt); the PC records them in
-test_runs/flights/<session>/session.json and judges. Prints one JSON line on
+bench/test_runs/flights/<session>/session.json and judges. Prints one JSON line on
 stdout: {"status": "completed" | "failed", "stage", "run_id", ...}.
 """
 import contextlib
@@ -44,7 +44,7 @@ import vehicle_path  # noqa: E402,F401  (makes the vehicle's deploy tool importa
 import deploy  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
-FLIGHTS_DIR = ROOT / "test_runs" / "flights"
+FLIGHTS_DIR = ROOT / "bench" / "test_runs" / "flights"
 ANALYSER = ROOT / "bench" / "flight-analyser" / "run.py"
 COM_PORT = deploy.COM_PORT
 PYTHON = sys.executable

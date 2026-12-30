@@ -1,5 +1,5 @@
 """
-pull_flights.py — move new flight runs from Pico SD card to test_runs/flights/
+pull_flights.py — move new flight runs from Pico SD card to bench/test_runs/flights/
 
 Run from project root:
   python bench/flight-runner/scripts/pull_flights.py [--session NAME] [--erase]
@@ -85,7 +85,7 @@ PYTHON = sys.executable  # use same interpreter that's running this script
 # -- Configuration -------------------------------------------------------------
 COM_PORT   = "COM7"
 REMOTE_DIR = "/sd/flights"
-LOCAL_DIR  = Path("test_runs/flights")
+LOCAL_DIR  = Path("bench/test_runs/flights")
 
 REQUIRED_FILES = ('vehicle.json', 'flight_plan.json', 'log.bin')
 OPTIONAL_FILES = ('meta.txt', 'crash.log')   # meta.txt: device facts; crash.log: only after a failure

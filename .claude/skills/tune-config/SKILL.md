@@ -110,7 +110,7 @@ stdout as JSON. Context stays clean — script progress goes to stderr only.
   pull → analyse (it calls flight-analyser itself). Stdout JSON: `completed` (with run_id and
   `analysis`, the analyser's own result) or `failed` (with stage, run_id if assigned,
   rig_state, error_summary; `analysis` too when the analyser failed). A refused or aborted
-  flight fails with stage `run`; its facts are in `test_runs/flights/<run_id>/session.json`
+  flight fails with stage `run`; its facts are in `bench/test_runs/flights/<run_id>/session.json`
   and `run.log`.
 
 - **`flight-analyser`** (`python bench/flight-analyser/run.py <run_id>`) — the analysis

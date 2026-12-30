@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bench" / "flight-runner" / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "bench" / "flight-runner" / "scripts"))
 
 import check_config  # noqa: E402
 

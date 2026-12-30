@@ -1,7 +1,7 @@
 """
 history_reader.py — history reader for the tune-config skill.
 
-Reads the last N run folders from test_runs/flights/, extracts config and KPIs
+Reads the last N run folders from bench/test_runs/flights/, extracts config and KPIs
 from each run's config.json / analysis/verdict.json / analysis/diagnose.json /
 postmortem.md, then emits a structured Markdown summary to stdout.
 
@@ -512,8 +512,8 @@ def main():
     )
     parser.add_argument('--n', type=int, default=10, metavar='N',
                         help="Number of recent runs to include (default: 10)")
-    parser.add_argument('--flights-dir', default='test_runs/flights',
-                        help="Root flights directory (default: test_runs/flights)")
+    parser.add_argument('--flights-dir', default='bench/test_runs/flights',
+                        help="Root flights directory (default: bench/test_runs/flights)")
     args = parser.parse_args()
 
     flights_dir = Path(args.flights_dir)

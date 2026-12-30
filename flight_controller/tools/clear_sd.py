@@ -3,7 +3,7 @@ Delete all flight data from the SD card.
 
 Mounts /sd, removes every entry under /sd/flights/, then unmounts.
 Runs on the Pico via:
-    python -m mpremote connect COM7 run tools/clear_sd.py
+    python -m mpremote connect COM7 run flight_controller/tools/clear_sd.py
 """
 import os
 import time

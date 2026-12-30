@@ -1,7 +1,7 @@
 ---
 paths:
-  - "bench/flight-runner/**"
-  - "bench/flight-analyser/**"
+  - "flight-runner/**"
+  - "flight-analyser/**"
   - "tests/**"
 ---
 
@@ -37,7 +37,7 @@ The DShot test bench (`dependencies/DShot`, its `scripts/run_session.py`) is the
   to analyse (files, truncation, start position, power). The invariants check the sign and orientation contracts.
 - Older runs stay loadable: a column added to the telemetry is optional in the loader.
 
-## Tests (`tests/`)
+## Tests (`bench/tests/`)
 
 - PC only, plain pytest. These tests cover the pipelines and the contract between them and the Pico (the record format,
   the config checks, the decoder, the encoder merge, the preflight check). The flight controller's own tests are in

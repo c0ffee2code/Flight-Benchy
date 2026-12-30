@@ -8,12 +8,12 @@ Reads gate.json, verdict.json, diagnose.json, the configuration files, and speci
 run folder. Renders templates/flight_analysis.md via string.Template substitution.
 Acceptance levels are computed on-the-fly from specification.json -- never persisted.
 
-Writes test_runs/flights/<id>/analysis/summary.md.
+Writes bench/test_runs/flights/<id>/analysis/summary.md.
 
 Prerequisites: gate.py, plots.py, verdict.py, and diagnose.py must have already been run.
 
 Usage:
-  python .claude/skills/analyse-flight/scripts/report.py <run_folder>
+  python bench/flight-analyser/scripts/report.py <run_folder>
 """
 
 import argparse
@@ -205,7 +205,7 @@ def main():
         description="Write summary.md from gate.json, verdict.json, diagnose.json, and the configuration files",
     )
     parser.add_argument("run_folder",
-                        help="Path to run folder, e.g. test_runs/flights/2026-05-20_14-30-00")
+                        help="Path to run folder, e.g. bench/test_runs/flights/2026-05-20_14-30-00")
     args = parser.parse_args()
 
     run_dir = Path(args.run_folder)
