@@ -38,7 +38,7 @@ sets a T_s ceiling. If `flight_plan.duration_s` is shorter than T_s + minimum ho
 a PASS verdict is impossible even for a perfect run.
 
 **Tolerance band vs start angle:** If `specification.tolerance_deg` is tighter than the
-expected IMU-ENC bias floor (currently ~1.4 deg), no run can reliably pass regardless of
+standing difference between IMU and encoder, no run can reliably pass regardless of
 gains. This is softer — a warning rather than a hard block — but worth surfacing.
 
 ## Proposed approach

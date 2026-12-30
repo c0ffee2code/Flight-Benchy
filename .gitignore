@@ -3,6 +3,5 @@ __pycache__/
 *.pyc
 .idea/
 .claude/*
-!.claude/skills/
 !.claude/commands/
 !.claude/rules/

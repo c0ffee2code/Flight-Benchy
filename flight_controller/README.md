@@ -138,7 +138,7 @@ A recorded flight (`telemetry.sink` `sd`) leaves a folder `/sd/flights/<session>
 
 ## Status and next steps
 
-### Three-axis control (M5): FLIES IN THE HAND (2026-12-30)
+### Three-axis control: FLIES IN THE HAND (2026-12-30)
 
 The vehicle is the X-quad only (`src/core/control.py`), with roll and pitch angle loops over roll, pitch and yaw rate loops, the
 IMU's mounting and the mix table from `vehicle.json`, and per-axis telemetry. It is tested against a three-axis
@@ -154,6 +154,7 @@ followed (DR-019, amendment of 2026-12-20).
   ([IDEA-011](ideas/IDEA-011-vehicle-independent-of-the-pc.md)).
 - The hover throttle, and gains tuned from recorded flights
   ([IDEA-012](ideas/IDEA-012-three-axis-free-flight.md)).
+- The known weaknesses of the control loop ([IDEA-013](ideas/IDEA-013-control-loop-open-points.md)).
 - A spin fuse ([IDEA-010](ideas/IDEA-010-motor-spin-fuse.md)).
 
 ## Known issues

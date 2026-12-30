@@ -51,7 +51,7 @@ The vehicle's one hook for a bench is the start line output (section 6).
 - `tools/` holds what a PC does to the vehicle on its own, with no bench: `deploy.py` (check the configuration, upload,
   reset) and `pico_run.py` (reset, then run one script), and scripts that run on the Pico: `motor_check.py`,
   `tare.py` (tares the IMU) and `clear_sd.py` (deletes every flight from the SD card).
-- `decision/`, `ideas/` and `reviews/` hold the vehicle's decision records, backlog and code reviews, `specification/`
+- `decision/` and `ideas/` hold the vehicle's decision records and backlog, `specification/`
   external reference material.
 - `tests/` holds every test of the vehicle: plain pytest, PC only.
 - `pc/` holds what a PC-side consumer imports (section 6): CPython only, never deployed. It is hardware-free, never
@@ -244,7 +244,7 @@ The folder is to become its own repository, with the bench consuming it as a sub
 - After the filter, the folder's contents become the repository root; check that the self-containment rule holds there.
 - The drivers stay with the consumer, in `dependencies/` next to the vehicle's folder (section 7). Whether the vehicle's
   repository also pins the versions it was tested with is open (section 10).
-- Name the other old paths too: the configuration files, `decision/`, `ideas/`, `reviews/`, `specification/` and `tools/`
+- Name the other old paths too: the configuration files, `decision/`, `ideas/`, `specification/` and `tools/`
   were at the project root (the first five shared with the bench, so file by file), and the deploy tools in
   `pipelines/flight-runner/scripts/`.
 - Run the tests in the extracted clone before the extraction is declared done.

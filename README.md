@@ -41,7 +41,6 @@ The bench uses the flight controller, never the other way round. Both use the dr
 │   ├── tools/               # deploy, pico_run, motor_check, tare (IMU), clear_sd
 │   ├── tests/               # Every test of the vehicle: control, PID, mixer, closed-loop simulation, deploy
 │   ├── decision/, ideas/    # Decision records and backlog about the drone
-│   ├── reviews/             # Reviews of the control loop
 │   └── specification/       # Reference material: the motors, a Betaflight configuration of a similar drone
 ├── bench/                   # The test bench
 │   ├── README.md, SPEC.md   # Hardware, how a run works, history; what the bench expects from the drone
@@ -54,8 +53,7 @@ The bench uses the flight controller, never the other way round. Both use the dr
 │   ├── flight-analyser/     # run.py: gate -> plots -> verdict -> diagnose -> report
 │   ├── tests/               # PC tests of the two pipelines and their contract with the flight controller
 │   ├── test_runs/flights/   # One folder per run, created by the first one
-│   ├── decision/, ideas/    # Decision records and backlog about the bench
-│   └── specification/       # Datasheets of bench parts
+│   └── decision/, ideas/    # Decision records and backlog about the bench
 └── dependencies/            # Git submodules, shared: AS5600, BNO085, DShot (driver + DShot test bench), PCF8523
 ```
 

@@ -160,7 +160,7 @@ Two consequences for ownership:
   mounting, its gains) and the command it flies, so they live in the vehicle's folder, and the bench's own two files in
   the bench's. The deploy tool refuses a configuration the flight program would refuse, before it uploads anything.
 
-Every other file of the project follows the same rule: tests, tools, decision records, ideas, reviews, reference material
+Every other file of the project follows the same rule: tests, tools, decision records, ideas, reference material
 and flight data are in the folder of the part they are about, and the root keeps only what covers both. The numbering of
 records and ideas stays common, so a reference such as DR-017 means one record wherever it is.
 

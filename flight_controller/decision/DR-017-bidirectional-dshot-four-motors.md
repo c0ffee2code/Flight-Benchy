@@ -1,7 +1,7 @@
 # DR-017: Bidirectional DShot, Four Motors, PC-Orchestrated Runs
 
 **Status:** Implemented in code — 2026-11-15; bench verification pending. Gains and throttle settings not yet retuned.
-**Relates to:** DR-002 (telemetry logging), DR-004 (operator interface), DR-007 (thrust characterization), DR-016 (deterministic telemetry I/O)
+**Relates to:** DR-002 (telemetry logging), DR-007 (thrust characterization), DR-016 (deterministic telemetry I/O)
 
 ## Problem
 

@@ -58,7 +58,6 @@ The 800ms gate matches the natural auto-GC cadence (observed ~783ms), so collect
 - `log.bin` on the SD card is always absent (in-progress) or correct-sized (complete); no null-padded partial files
 - Pull transfer time proportional to actual logged data — a 60s run at `se=20` transfers ~79 KB instead of 1 MB; transfer time drops from ~10s to under 1s
 - `sample_every=3` destabilised the rate PID (sector writes every ~34ms); binary encoding + pre-allocation make lower values viable; confirmed safe at `se=5`
-- Flight KPIs unchanged: HoldMAE 2.82° on first motor-on GC-controlled run, within the confirmed baseline range of 1.9–3.3°
 
 ### Negative / Trade-offs
 
@@ -73,4 +72,3 @@ The 800ms gate matches the natural auto-GC cadence (observed ~783ms), so collect
 | `MAX_DT_MS` max < 25ms | 19ms max on run `2026-06-03_09-11-18` |
 | GC spike interval ~800ms | 803ms median spike interval on `2026-06-03_09-11-18` |
 | `log-truncated` gate passes | PASS on run `2026-06-03_20-53-23` (first run with log.tmp pattern) |
-| Flight KPIs unchanged | HoldMAE 2.82°, overshoot 18%, T->SP 3.3s on `2026-06-03_09-11-18` |
