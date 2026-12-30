@@ -50,7 +50,7 @@
   },
   "motor": {
     "base_throttle": 400,
-    "throttle_min": 48,
+    "throttle_min": 65,
     "throttle_max": 600
   },
   "startup": {
