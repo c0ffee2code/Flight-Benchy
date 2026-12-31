@@ -167,7 +167,7 @@ same commit. The sentence there that yaw's setpoint is zero goes.
 | `src/core/record_format.py`, `src/telemetry/recorder.py` | the four new fields |
 | `config/`, `tests/fixtures/` | both files in the new form |
 | `pc/`, `tools/deploy.py` | exports, among them the length of a plan in seconds; `commands.py` on the upload list, `startup.py` off it |
-| `SPEC.md` (sections 1, 3, 5, 6), `README.md` | the behaviour above |
+| `SPEC.md` (sections 1, 3, 5, 6, 10), `README.md` | the behaviour above, see section 8 |
 
 **The bench uses what goes away**, and follows in the same change:
 
@@ -215,7 +215,14 @@ is followed; a disturbance is corrected at throttle just above the minimum and a
 
 - All vehicle tests pass, also with the folder alone, and the bench has no new failures.
 - The loop's timing is measured on the Pico without motors, before and after: `step()` costs at most 10 % more.
-- The documents in section 6 are updated.
+- **`SPEC.md` is updated to what was built**, in the same change as the code. Until then it describes the code without any of
+  this. Section by section:
+  - 1, purpose: the control input and the ramp inside the control loop are no longer "not built";
+  - 3, architecture: the injected receiver, the command into the control core, the mixer, air and ground, the flight loop's steps;
+  - 5, configuration: the flight plan as steps, the keys that go and the new ones, the checks;
+  - 6, public surface: the record of 182 bytes, the validators, the length of a plan in place of the start-up's;
+  - 10, open questions: the base throttle, the closed-loop start-up and the allocations in the loop.
+- `README.md` is updated in the same change.
 
 Then, with the owner's go: the motor check, and a hand-held run with the plan of section 1, which should feel as before once
 the ramp is over.

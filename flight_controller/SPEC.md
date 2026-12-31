@@ -18,7 +18,8 @@ the source.
 - **Before free flight:** on-board arm and disarm, failsafes (loss of link, tilt limit, spin fuse), a flight log and a
   control input that need no PC (IDEA-011). None of this is built. The start-up ramps the motors to the base throttle
   with the control loop off (section 3); on a free frame that is open-loop thrust near hover, and has to become a ramp
-  inside the closed loop, with the integrators held until the vehicle is airborne.
+  inside the closed loop, with the integrators held until the vehicle is airborne. The first step is specified in IDEA-014:
+  commands from an injected receiver, with the flight plan as its stub, and a mixer that keeps control at its limits.
 
 ## 2. Scope and non-goals
 
