@@ -152,6 +152,8 @@ followed (DR-019, amendment of 2026-12-20).
 - A start-up that stabilises from the first moment: today the motors ramp to the base throttle with the control loop off.
 - Arming, a stop that needs no cable, failsafes and control input on board
   ([IDEA-011](ideas/IDEA-011-vehicle-independent-of-the-pc.md)).
+- Commands from an exchangeable source (flight plan now, receiver later), and a mixer that keeps control at its limits: specified, next to be built
+  ([IDEA-014](ideas/IDEA-014-live-commands-and-mixer-limits.md)).
 - The hover throttle, and gains tuned from recorded flights
   ([IDEA-012](ideas/IDEA-012-three-axis-free-flight.md)).
 - The known weaknesses of the control loop ([IDEA-013](ideas/IDEA-013-control-loop-open-points.md)).
